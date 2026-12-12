@@ -1,0 +1,740 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>DRIP DROP World: chat with strangers anywhere on Earth</title>
+<meta name="description" content="Spin the globe, pick a place, talk to whoever's there. Anonymous, no sign-up, nothing saved.">
+<meta property="og:title" content="DRIP DROP World">
+<meta property="og:description" content="Spin the globe. Pick a place. Talk to whoever's there. No sign-up.">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="DRIP DROP World">
+<meta name="twitter:description" content="Spin the globe. Pick a place. Talk to whoever's there. No sign-up.">
+<meta name="theme-color" content="#04182b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M32 4C32 4 12 28 12 40a20 20 0 0 0 40 0C52 28 32 4 32 4z' fill='%235fe3ff'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --aqua: #5fe3ff;
+    --mint: #7dffcf;
+    --ink: #eaf9ff;
+    --muted: rgba(234, 249, 255, 0.68);
+    --deep: #020b16;
+    --line: rgba(255, 255, 255, 0.26);
+    --glass: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.06));
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden; color: var(--ink);
+    background: radial-gradient(120% 80% at 50% 0%, #0a3a5c 0%, #04182b 45%, var(--deep) 100%);
+    font: 15px/1.4 ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  button { font: inherit; }
+  #globe { position: fixed; inset: 0; }
+  .glass {
+    background: var(--glass); border: 1px solid var(--line);
+    backdrop-filter: blur(16px) saturate(150%); -webkit-backdrop-filter: blur(16px) saturate(150%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 12px 34px rgba(0, 0, 0, 0.35);
+  }
+
+  /* top bar */
+  .top {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 5; pointer-events: none;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: calc(env(safe-area-inset-top) + 12px) 14px 0;
+  }
+  .top > * { pointer-events: auto; }
+  .logo {
+    display: flex; align-items: center; gap: 8px; font-weight: 850; font-size: 17px; letter-spacing: 0.06em;
+    text-shadow: 0 1px 0 rgba(255, 255, 255, 0.3), 0 0 18px rgba(95, 227, 255, 0.55);
+  }
+  .logo small { font-size: 10px; font-weight: 750; letter-spacing: 0.22em; color: var(--aqua); }
+  .logo svg { filter: drop-shadow(0 0 8px rgba(95, 227, 255, 0.7)); }
+  .pill { display: flex; align-items: center; gap: 7px; padding: 7px 12px; border-radius: 999px; font-size: 13px; font-weight: 650; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--mint); box-shadow: 0 0 10px var(--mint); }
+  .dot.off { background: #ffb35f; box-shadow: 0 0 10px #ffb35f; }
+
+  .quick {
+    position: fixed; left: 0; right: 0; top: calc(env(safe-area-inset-top) + 58px); z-index: 4;
+    display: flex; gap: 8px; justify-content: center; padding: 0 12px; flex-wrap: wrap;
+  }
+  .chip {
+    appearance: none; color: var(--ink); cursor: pointer; font-size: 13px; font-weight: 700;
+    padding: 8px 13px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.32);
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.07));
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 6px 16px rgba(0, 0, 0, 0.25);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  }
+
+  .btn {
+    appearance: none; cursor: pointer; color: var(--ink); font-weight: 750; padding: 12px 18px;
+    border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.35);
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0.08));
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 6px 16px rgba(0, 0, 0, 0.25);
+  }
+  .btn.primary {
+    color: #032033; border-color: rgba(255, 255, 255, 0.75); text-shadow: 0 1px 0 rgba(255, 255, 255, 0.5);
+    background: linear-gradient(180deg, #a6f7ff 0%, #45d3f6 48%, #149bd6 52%, #1db8ea 100%);
+  }
+  .btn.danger { color: #ffd9d9; border-color: rgba(255, 140, 140, 0.55); }
+  .btn.ghost { background: transparent; box-shadow: none; border-color: transparent; color: var(--muted); }
+  .btn.wide { width: 100%; }
+  .btn:disabled { opacity: 0.45; cursor: default; }
+
+  /* place card */
+  .sheet {
+    position: fixed; left: 12px; right: 12px; bottom: calc(env(safe-area-inset-bottom) + 12px); z-index: 6;
+    border-radius: 24px; padding: 16px; transform: translateY(150%);
+    transition: transform 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.15);
+  }
+  .sheet.show { transform: none; }
+  .place { display: flex; gap: 12px; align-items: center; }
+  .flag { font-size: 36px; line-height: 1; }
+  .place h2 { margin: 0; font-size: 22px; line-height: 1.15; }
+  .sub { color: var(--muted); font-size: 13px; }
+  .row { display: flex; gap: 8px; margin-top: 14px; }
+  .row .btn.primary { flex: 1; }
+  .hint {
+    position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 20px); transform: translateX(-50%);
+    z-index: 3; font-size: 13px; color: var(--muted); white-space: nowrap; transition: opacity 0.3s;
+  }
+  body.has-sheet .hint { opacity: 0; }
+
+  /* chat */
+  .chat {
+    position: fixed; inset: 0; z-index: 8; height: 100dvh; display: flex; flex-direction: column;
+    background: linear-gradient(180deg, rgba(2, 14, 28, 0.74), rgba(2, 14, 28, 0.93));
+    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+    transform: translateY(100%); transition: transform 0.35s ease; visibility: hidden;
+  }
+  .chat.show { transform: none; visibility: visible; }
+  .chat-head {
+    display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 20px;
+    margin: calc(env(safe-area-inset-top) + 10px) 10px 0;
+  }
+  .icon {
+    flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; cursor: pointer;
+    border: 1px solid var(--line); background: rgba(255, 255, 255, 0.12); color: var(--ink); font-size: 18px;
+  }
+  .ch-title { flex: 1; min-width: 0; }
+  #chName { font-weight: 800; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .preview {
+    margin: 8px 12px 0; padding: 8px 12px; border-radius: 14px; font-size: 12.5px;
+    background: rgba(255, 179, 95, 0.16); border: 1px solid rgba(255, 179, 95, 0.45); color: #ffe2bf;
+  }
+  .list {
+    flex: 1; overflow-y: auto; list-style: none; margin: 0; padding: 14px 12px 8px;
+    display: flex; flex-direction: column; gap: 10px; overscroll-behavior: contain;
+  }
+  .msg { display: flex; flex-direction: column; align-items: flex-start; max-width: 84%; position: relative; }
+  .msg.mine { align-self: flex-end; align-items: flex-end; }
+  .meta { font-size: 11.5px; color: var(--muted); margin: 0 8px 3px; display: flex; gap: 6px; align-items: center; }
+  .bubble {
+    padding: 9px 13px; border-radius: 18px 18px 18px 6px; border: 1px solid rgba(255, 255, 255, 0.22);
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0.1));
+    overflow-wrap: anywhere; white-space: pre-wrap;
+  }
+  .mine .bubble {
+    border-radius: 18px 18px 6px 18px; color: #022233; border-color: rgba(255, 255, 255, 0.7);
+    background: linear-gradient(180deg, #92f4ff, #2bc0ea);
+  }
+  .more {
+    border: 0; background: none; color: var(--muted); cursor: pointer; padding: 0 4px; font-size: 15px; line-height: 1;
+  }
+  .sys { align-self: center; text-align: center; font-size: 12px; color: var(--muted); max-width: 92%; }
+  .composer {
+    display: flex; gap: 8px; align-items: center; padding: 6px; border-radius: 999px;
+    margin: 6px 10px calc(env(safe-area-inset-bottom) + 10px);
+  }
+  .composer input {
+    flex: 1; min-width: 0; border: 0; outline: none; background: transparent; color: var(--ink);
+    font: inherit; font-size: 16px; padding: 8px 12px;
+  }
+  .composer input::placeholder { color: rgba(234, 249, 255, 0.5); }
+  .send {
+    flex: none; width: 42px; height: 42px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.7); cursor: pointer;
+    background: linear-gradient(180deg, #a6f7ff, #149bd6); color: #032033; font-size: 17px; font-weight: 900;
+  }
+
+  /* overlays */
+  .overlay {
+    position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 20px;
+    background: radial-gradient(90% 60% at 50% 40%, rgba(10, 58, 92, 0.55), rgba(2, 11, 22, 0.88));
+  }
+  .overlay[hidden] { display: none; }
+  .card { width: 100%; max-width: 400px; border-radius: 28px; padding: 26px 22px; }
+  .card .logo { font-size: 26px; justify-content: center; }
+  .card .logo small { font-size: 12px; }
+  .tag { text-align: center; font-size: 17px; font-weight: 650; margin: 10px 0 4px; }
+  .invite { text-align: center; color: var(--mint); font-weight: 700; margin: 6px 0 0; }
+  .rules { margin: 16px 0; padding: 0; list-style: none; display: grid; gap: 8px; font-size: 14px; color: var(--muted); }
+  .rules li::before { content: "💧 "; }
+  .check { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; margin: 4px 0 16px; cursor: pointer; }
+  .check input { width: 20px; height: 20px; margin: 0; accent-color: #2bc0ea; flex: none; }
+  .menu { align-items: end; padding-bottom: calc(env(safe-area-inset-bottom) + 14px); background: rgba(2, 11, 22, 0.55); }
+  .menu .card { display: grid; gap: 8px; padding: 18px; }
+  .menu .card .sub { text-align: center; margin-bottom: 4px; }
+  .toast {
+    position: fixed; left: 50%; top: calc(env(safe-area-inset-top) + 64px); z-index: 30; max-width: 90vw;
+    transform: translate(-50%, -16px); opacity: 0; pointer-events: none; transition: 0.25s;
+    padding: 9px 15px; border-radius: 999px; font-size: 13.5px; font-weight: 650; text-align: center;
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  .places { display: none; position: fixed; inset: 110px 0 0; overflow-y: auto; padding: 8px 12px 120px; z-index: 2; }
+  .places.show { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; align-content: start; }
+  .places .chip { text-align: left; }
+
+  @media (min-width: 900px) {
+    .chat { left: auto; width: 440px; border-left: 1px solid var(--line); }
+    .sheet { left: auto; right: 24px; width: 380px; bottom: 24px; }
+    body.chatting .sheet { transform: translateY(150%); }
+    body.chatting .hint { opacity: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) { .sheet, .chat, .toast { transition: none; } }
+</style>
+</head>
+<body>
+<div id="globe" aria-label="Globe of chat rooms"></div>
+
+<header class="top">
+  <div class="logo">
+    <svg width="22" height="22" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="dg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c9fbff"/><stop offset="1" stop-color="#1fb6ea"/></linearGradient></defs><path d="M32 4C32 4 12 28 12 40a20 20 0 0 0 40 0C52 28 32 4 32 4z" fill="url(#dg)"/><ellipse cx="25" cy="38" rx="4" ry="7" fill="#fff" opacity=".7"/></svg>
+    <span>DRIP DROP <small>WORLD</small></span>
+  </div>
+  <div class="pill glass" id="onlinePill"><span class="dot off" id="onlineDot"></span><span id="onlineText">Connecting…</span></div>
+</header>
+
+<nav class="quick" aria-label="Quick picks">
+  <button class="chip" id="busiestBtn">🔥 Busiest</button>
+  <button class="chip" id="randomBtn">🎲 Random</button>
+  <button class="chip" id="worldBtn">🌍 World <span id="worldCount"></span></button>
+</nav>
+
+<div class="places" id="placeList" aria-label="All places"></div>
+<div class="hint" id="hint">Tap anywhere on Earth to find a room</div>
+
+<section class="sheet glass" id="sheet" aria-live="polite">
+  <div class="place">
+    <div class="flag" id="sFlag"></div>
+    <div>
+      <h2 id="sName"></h2>
+      <div class="sub" id="sSub"></div>
+    </div>
+  </div>
+  <div class="row">
+    <button class="btn primary" id="joinBtn">Join the chat</button>
+    <button class="btn" id="shareBtn" aria-label="Share this room">Share</button>
+    <button class="btn" id="xBtn" aria-label="Post this room on X">𝕏</button>
+  </div>
+</section>
+
+<section class="chat" id="chat" aria-label="Chat room">
+  <div class="chat-head glass">
+    <button class="icon" id="backBtn" aria-label="Back to the globe">‹</button>
+    <div class="ch-title">
+      <div id="chName"></div>
+      <div class="sub" id="chSub"></div>
+    </div>
+    <button class="icon" id="chShareBtn" aria-label="Share this room">↗</button>
+  </div>
+  <div class="preview" id="previewBar" hidden>Preview mode: this copy isn't connected to a server, so only you see your messages. Chat goes live once it's deployed.</div>
+  <ol class="list" id="list"></ol>
+  <form class="composer glass" id="composer" autocomplete="off">
+    <input id="input" maxlength="280" enterkeyhint="send" placeholder="Say something nice…" aria-label="Message">
+    <button class="send" aria-label="Send">➤</button>
+  </form>
+</section>
+
+<div class="overlay" id="gate">
+  <div class="card glass">
+    <div class="logo">
+      <svg width="30" height="30" viewBox="0 0 64 64" aria-hidden="true"><path d="M32 4C32 4 12 28 12 40a20 20 0 0 0 40 0C52 28 32 4 32 4z" fill="url(#dg)"/><ellipse cx="25" cy="38" rx="4" ry="7" fill="#fff" opacity=".7"/></svg>
+      <span>DRIP DROP <small>WORLD</small></span>
+    </div>
+    <p class="tag">Spin the globe. Pick a place.<br>Talk to whoever's there.</p>
+    <p class="invite" id="invite" hidden></p>
+    <ul class="rules">
+      <li>Anonymous: no sign-up, no profile, a random name each visit</li>
+      <li>Nothing is saved. Leave and it's gone.</li>
+      <li>No links, socials or phone numbers</li>
+      <li>Be kind. Enough reports and you're out.</li>
+    </ul>
+    <label class="check"><input type="checkbox" id="ageOk"> <span>I'm 18 or older and I'll keep it respectful.</span></label>
+    <button class="btn primary wide" id="enterBtn" disabled>Dive in</button>
+  </div>
+</div>
+
+<div class="overlay menu" id="menu" hidden>
+  <div class="card glass">
+    <div class="sub" id="menuTitle"></div>
+    <button class="btn wide" id="mHide">Hide their messages</button>
+    <button class="btn wide danger" id="mReport">Report</button>
+    <button class="btn wide ghost" id="mCancel">Cancel</button>
+  </div>
+</div>
+
+<div class="overlay" id="banned" hidden>
+  <div class="card glass" style="text-align:center">
+    <div class="flag">🌊</div>
+    <h2>You're out for a while</h2>
+    <p class="sub" id="bannedText">Other people reported you. Come back later and keep it kind.</p>
+  </div>
+</div>
+
+<div class="toast glass" id="toast" role="status"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/globe.gl@2/dist/globe.gl.min.js"></script>
+<script type="module">
+import { PLACES, WORLD } from "./places.js";
+
+const TEX = "https://cdn.jsdelivr.net/npm/three-globe/example/img/";
+const $ = (id) => document.getElementById(id);
+const byId = new Map([...PLACES, WORLD].map((p) => [p.id, p]));
+
+const state = {
+  ws: null, live: false, everLive: false, preview: false, retry: 0, pingTimer: null,
+  me: null, room: null, selected: null, counts: {}, online: 0, hidden: new Set(), menuFor: null,
+};
+
+// ---------- small helpers ----------
+const flag = (cc) => (cc && /^[A-Z]{2}$/.test(cc)
+  ? String.fromCodePoint(...[...cc].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65)) : "🌍");
+const ascii = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "");
+const countOf = (id) => state.counts[id] || 0;
+const people = (n) => (n === 1 ? "1 person here" : `${n} people here`);
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+};
+let toastTimer;
+function toast(text) {
+  const t = $("toast");
+  t.textContent = text;
+  t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("show"), 2600);
+}
+
+// ---------- globe ----------
+let globe = null;
+const rings = () => PLACES.filter((p) => countOf(p.id) > 0).map((p) => ({ ...p, n: countOf(p.id) }));
+const labels = () => {
+  const list = rings();
+  const sel = state.selected;
+  if (sel && sel.id !== WORLD.id && !list.some((p) => p.id === sel.id)) list.push({ ...sel, n: 0 });
+  return list;
+};
+
+function webglOk() {
+  try {
+    const c = document.createElement("canvas");
+    return !!(c.getContext("webgl2") || c.getContext("webgl"));
+  } catch { return false; }
+}
+
+function initGlobe() {
+  if (typeof window.Globe !== "function" || !webglOk()) return showPlaceList();
+  try {
+    globe = new window.Globe($("globe"), { animateIn: true })
+      .globeImageUrl(TEX + "earth-blue-marble.jpg")
+      .bumpImageUrl(TEX + "earth-topology.png")
+      .backgroundImageUrl(TEX + "night-sky.png")
+      .showAtmosphere(true)
+      .atmosphereColor("#5fe3ff")
+      .atmosphereAltitude(0.22)
+      .pointsData(PLACES)
+      .pointLat("lat").pointLng("lng")
+      .pointAltitude((p) => 0.01 + Math.min(0.14, countOf(p.id) * 0.012))
+      .pointRadius((p) => (state.selected?.id === p.id ? 0.55 : countOf(p.id) ? 0.42 : 0.3))
+      .pointColor((p) => (state.selected?.id === p.id ? "#ffffff" : countOf(p.id) ? "#7dffcf" : "rgba(170,235,255,0.85)"))
+      .pointResolution(10)
+      .onPointClick((p) => selectPlace(p, true))
+      .ringsData(rings())
+      .ringLat("lat").ringLng("lng")
+      .ringColor(() => (t) => `rgba(125,255,207,${(1 - t).toFixed(2)})`)
+      .ringMaxRadius((d) => 2 + Math.min(6, Math.sqrt(d.n) * 1.6))
+      .ringPropagationSpeed(1.6)
+      .ringRepeatPeriod((d) => Math.max(500, 1600 - d.n * 60))
+      .labelsData(labels())
+      .labelLat("lat").labelLng("lng")
+      .labelText((d) => (d.n ? `${ascii(d.name)}  ${d.n}` : ascii(d.name)))
+      .labelSize(0.95)
+      .labelDotRadius(0.3)
+      .labelAltitude(0.012)
+      .labelResolution(2)
+      .labelColor(() => "rgba(255,255,255,0.95)")
+      .onLabelClick((d) => selectPlace(byId.get(d.id), true))
+      .onGlobeClick(({ lat, lng }) => selectPlace(nearest(lat, lng), true))
+      .width(window.innerWidth)
+      .height(window.innerHeight);
+    const controls = globe.controls();
+    controls.autoRotate = true;
+    controls.autoRotateSpeed = 0.45;
+    globe.pointOfView({ lat: 22, lng: -40, altitude: 2.5 });
+    $("globe").addEventListener("pointerdown", () => { controls.autoRotate = false; }, { passive: true });
+    window.addEventListener("resize", () => globe.width(window.innerWidth).height(window.innerHeight));
+  } catch (err) {
+    console.warn("Globe failed, showing the list instead", err);
+    globe = null;
+    showPlaceList();
+  }
+}
+
+let redrawQueued = false;
+function redrawGlobe() {
+  if (!globe || redrawQueued) return;
+  redrawQueued = true;
+  requestAnimationFrame(() => {
+    redrawQueued = false;
+    globe.pointsData(PLACES).ringsData(rings()).labelsData(labels());
+  });
+}
+
+function nearest(lat, lng) {
+  const r = Math.PI / 180;
+  const v = (a, b) => [Math.cos(a * r) * Math.cos(b * r), Math.cos(a * r) * Math.sin(b * r), Math.sin(a * r)];
+  const q = v(lat, lng);
+  let best = PLACES[0], bestDot = -2;
+  for (const p of PLACES) {
+    const w = v(p.lat, p.lng);
+    const d = q[0] * w[0] + q[1] * w[1] + q[2] * w[2];
+    if (d > bestDot) { bestDot = d; best = p; }
+  }
+  return best;
+}
+
+function showPlaceList() {
+  const box = $("placeList");
+  box.classList.add("show");
+  $("hint").textContent = "Pick a place to find a room";
+  renderPlaceList();
+}
+function renderPlaceList() {
+  const box = $("placeList");
+  if (!box.classList.contains("show")) return;
+  box.replaceChildren();
+  const sorted = [...PLACES].sort((a, b) => countOf(b.id) - countOf(a.id) || a.name.localeCompare(b.name));
+  for (const p of sorted) {
+    const b = document.createElement("button");
+    b.className = "chip";
+    b.textContent = `${flag(p.cc)} ${p.name}${countOf(p.id) ? ` · ${countOf(p.id)}` : ""}`;
+    b.onclick = () => selectPlace(p, false);
+    box.append(b);
+  }
+}
+
+// ---------- place card ----------
+function selectPlace(p, fly) {
+  if (!p) return;
+  state.selected = p;
+  $("sFlag").textContent = flag(p.cc);
+  $("sName").textContent = p.name;
+  updateSheetCount();
+  $("sheet").classList.add("show");
+  document.body.classList.add("has-sheet");
+  if (globe && fly && p.id !== WORLD.id) {
+    globe.controls().autoRotate = false;
+    globe.pointOfView({ lat: p.lat, lng: p.lng, altitude: 1.7 }, 900);
+  }
+  redrawGlobe();
+}
+function updateSheetCount() {
+  const p = state.selected;
+  if (!p) return;
+  const n = countOf(p.id);
+  $("sSub").textContent = state.preview ? "Preview mode" : n ? `${people(n)} now` : "Nobody yet. Be the first and share it.";
+}
+
+// ---------- chat ----------
+function openChat(id) {
+  const p = byId.get(id);
+  if (!p) return;
+  state.room = id;
+  history.replaceState(null, "", `?room=${encodeURIComponent(id)}`);
+  $("chName").textContent = `${flag(p.cc)} ${p.name}`;
+  updateChatCount();
+  $("list").replaceChildren();
+  $("previewBar").hidden = !state.preview;
+  $("chat").classList.add("show");
+  document.body.classList.add("chatting");
+  if (state.live) send({ t: "join", room: id });
+  else if (state.preview) addSys(`You're in ${p.name}. Be kind.`);
+  else addSys("Connecting…");
+  setTimeout(() => $("input").focus({ preventScroll: true }), 350);
+}
+function closeChat() {
+  if (state.live && state.room) send({ t: "leave" });
+  state.room = null;
+  history.replaceState(null, "", location.pathname);
+  $("chat").classList.remove("show");
+  document.body.classList.remove("chatting");
+  $("input").blur();
+}
+function updateChatCount() {
+  if (!state.room) return;
+  const n = countOf(state.room);
+  $("chSub").textContent = state.preview ? "Preview mode" : state.live ? people(Math.max(n, 1)) : "Reconnecting…";
+}
+
+function nearBottom() {
+  const l = $("list");
+  return l.scrollHeight - l.scrollTop - l.clientHeight < 120;
+}
+function append(el) {
+  const l = $("list");
+  const stick = nearBottom();
+  l.append(el);
+  while (l.children.length > 200) l.firstChild.remove();
+  if (stick) l.scrollTop = l.scrollHeight;
+}
+function addSys(text) {
+  const li = document.createElement("li");
+  li.className = "sys";
+  li.textContent = text;
+  append(li);
+}
+function addMsg(m) {
+  if (!m || !m.from || state.hidden.has(m.from.id)) return;
+  const mine = state.me && m.from.id === state.me.id;
+  const li = document.createElement("li");
+  li.className = mine ? "msg mine" : "msg";
+  li.dataset.from = m.from.id;
+  const meta = document.createElement("div");
+  meta.className = "meta";
+  const who = document.createElement("span");
+  who.textContent = `${flag(m.from.country)} ${mine ? "You" : m.from.name}`;
+  meta.append(who);
+  if (!mine) {
+    const more = document.createElement("button");
+    more.className = "more";
+    more.textContent = "⋯";
+    more.setAttribute("aria-label", `Report or hide ${m.from.name}`);
+    more.onclick = () => openMenu(m.from);
+    meta.append(more);
+  }
+  const bubble = document.createElement("div");
+  bubble.className = "bubble";
+  bubble.textContent = m.text;
+  li.append(meta, bubble);
+  append(li);
+}
+
+function openMenu(from) {
+  state.menuFor = from;
+  $("menuTitle").textContent = from.name;
+  $("menu").hidden = false;
+}
+function closeMenu() { $("menu").hidden = true; state.menuFor = null; }
+
+// ---------- connection ----------
+function send(obj) {
+  if (state.ws && state.ws.readyState === 1) state.ws.send(JSON.stringify(obj));
+}
+
+function connect() {
+  if (location.protocol === "file:") return enterPreview();
+  const scheme = location.protocol === "https:" ? "wss://" : "ws://";
+  const url = `${scheme}${location.host}/ws${state.room ? `?room=${encodeURIComponent(state.room)}` : ""}`;
+  let ws;
+  try { ws = new WebSocket(url); } catch { return enterPreview(); }
+  state.ws = ws;
+  const giveUp = setTimeout(() => { if (ws.readyState !== 1) ws.close(); }, 7000);
+
+  ws.onopen = () => {
+    clearTimeout(giveUp);
+    state.live = true;
+    state.everLive = true;
+    state.retry = 0;
+    clearInterval(state.pingTimer);
+    state.pingTimer = setInterval(() => send({ t: "ping" }), 25000);
+    setOnline();
+  };
+  ws.onmessage = (e) => {
+    let m;
+    try { m = JSON.parse(e.data); } catch { return; }
+    handle(m);
+  };
+  ws.onclose = (e) => {
+    clearTimeout(giveUp);
+    clearInterval(state.pingTimer);
+    const wasLive = state.live;
+    state.live = false;
+    if (state.ws !== ws) return;
+    if (e.code === 4003) return;
+    if (!state.everLive) return enterPreview();
+    setOnline();
+    updateChatCount();
+    if (wasLive && state.room) addSys("Connection lost. Reconnecting…");
+    const wait = Math.min(15000, 1000 * 2 ** state.retry++);
+    setTimeout(() => { if (!state.live) connect(); }, wait);
+  };
+}
+
+function handle(m) {
+  if (m.t === "hello") {
+    state.me = m.you;
+    applyCounts(m);
+    if (state.room && m.room === state.room) {
+      addSys(`You're in ${byId.get(state.room).name} as ${flag(m.you.country)} ${m.you.name}. Be kind.`);
+    } else if (state.room) {
+      send({ t: "join", room: state.room });
+    }
+  } else if (m.t === "joined") {
+    if (m.room !== state.room) return;
+    state.counts[m.room] = m.count;
+    updateChatCount();
+    addSys(`You're in ${byId.get(m.room).name} as ${flag(state.me?.country)} ${state.me?.name}. Be kind.`);
+  } else if (m.t === "counts") {
+    applyCounts(m);
+  } else if (m.t === "msg") {
+    if (state.room) addMsg(m);
+  } else if (m.t === "notice") {
+    toast(m.text);
+  } else if (m.t === "banned") {
+    const mins = Math.max(1, Math.round((m.until - Date.now()) / 60000));
+    $("bannedText").textContent = `Other people reported you. You can come back in about ${mins >= 120 ? Math.round(mins / 60) + " hours" : mins + " minutes"}.`;
+    $("banned").hidden = false;
+  }
+}
+
+function applyCounts(m) {
+  state.online = m.online || 0;
+  state.counts = m.rooms || {};
+  setOnline();
+  updateSheetCount();
+  updateChatCount();
+  $("worldCount").textContent = countOf(WORLD.id) ? `· ${countOf(WORLD.id)}` : "";
+  redrawGlobe();
+  renderPlaceList();
+}
+
+function setOnline() {
+  if (state.preview) {
+    $("onlineDot").className = "dot off";
+    $("onlineText").textContent = "Preview";
+  } else if (state.live) {
+    $("onlineDot").className = "dot";
+    $("onlineText").textContent = `${state.online.toLocaleString()} online`;
+  } else {
+    $("onlineDot").className = "dot off";
+    $("onlineText").textContent = "Reconnecting…";
+  }
+}
+
+function enterPreview() {
+  state.preview = true;
+  state.live = false;
+  state.me = { id: "you", name: "You", country: "" };
+  setOnline();
+  updateSheetCount();
+  if (state.room) {
+    $("previewBar").hidden = false;
+    $("list").replaceChildren();
+    addSys(`You're in ${byId.get(state.room).name}. Be kind.`);
+    updateChatCount();
+  }
+}
+
+// ---------- sharing ----------
+function roomUrl(p) { return `${location.origin}${location.pathname}?room=${encodeURIComponent(p.id)}`; }
+function shareText(p) {
+  return p.id === WORLD.id
+    ? "Talking to strangers from everywhere right now 🌍"
+    : `Chatting with strangers in ${p.name} right now ${flag(p.cc)}`;
+}
+async function share(p) {
+  if (!p) return;
+  const url = roomUrl(p), text = shareText(p);
+  if (navigator.share) {
+    try { await navigator.share({ text, url }); return; } catch (e) { if (e && e.name === "AbortError") return; }
+  }
+  try { await navigator.clipboard.writeText(`${text} ${url}`); toast("Link copied"); }
+  catch { toast(url); }
+}
+function postOnX(p) {
+  if (!p) return;
+  const intent = `https://twitter.com/intent/tweet?text=${encodeURIComponent(shareText(p))}&url=${encodeURIComponent(roomUrl(p))}`;
+  window.open(intent, "_blank", "noopener");
+}
+
+// ---------- wiring ----------
+$("ageOk").addEventListener("change", (e) => { $("enterBtn").disabled = !e.target.checked; });
+$("enterBtn").addEventListener("click", () => { store.set("dd-ok", "1"); start(); });
+$("joinBtn").addEventListener("click", () => state.selected && openChat(state.selected.id));
+$("shareBtn").addEventListener("click", () => share(state.selected));
+$("xBtn").addEventListener("click", () => postOnX(state.selected));
+$("chShareBtn").addEventListener("click", () => share(byId.get(state.room)));
+$("backBtn").addEventListener("click", closeChat);
+$("worldBtn").addEventListener("click", () => selectPlace(WORLD, false));
+$("randomBtn").addEventListener("click", () => selectPlace(PLACES[Math.floor(Math.random() * PLACES.length)], true));
+$("busiestBtn").addEventListener("click", () => {
+  const top = rings().sort((a, b) => b.n - a.n)[0];
+  if (top) return selectPlace(byId.get(top.id), true);
+  toast("Nobody's out yet. Start a room and share it!");
+  selectPlace(PLACES[Math.floor(Math.random() * PLACES.length)], true);
+});
+$("mCancel").addEventListener("click", closeMenu);
+$("menu").addEventListener("click", (e) => { if (e.target === $("menu")) closeMenu(); });
+$("mHide").addEventListener("click", () => {
+  const f = state.menuFor;
+  if (f) {
+    hideFrom(f.id);
+    toast(`Hid ${f.name}`);
+  }
+  closeMenu();
+});
+$("mReport").addEventListener("click", () => {
+  const f = state.menuFor;
+  if (f) {
+    if (state.live) send({ t: "report", id: f.id });
+    else toast("Reported");
+    hideFrom(f.id);
+  }
+  closeMenu();
+});
+function hideFrom(id) {
+  state.hidden.add(id);
+  for (const li of [...$("list").children]) if (li.dataset.from === id) li.remove();
+}
+$("composer").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const input = $("input");
+  const text = input.value.trim();
+  if (!text || !state.room) return;
+  if (state.live) send({ t: "msg", text });
+  else if (state.preview) addMsg({ from: state.me, text });
+  else return toast("Still connecting…");
+  input.value = "";
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { if (!$("menu").hidden) closeMenu(); else if (state.room) closeChat(); }
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && state.everLive && !state.live && state.ws?.readyState !== 0) connect();
+});
+
+let started = false;
+function start() {
+  if (started) return;
+  started = true;
+  $("gate").hidden = true;
+  connect();
+  if (state.room) openChat(state.room);
+}
+
+// Deep link: ?room=tokyo opens that room straight after the gate.
+const linked = new URLSearchParams(location.search).get("room");
+if (linked && byId.has(linked)) {
+  state.room = linked;
+  const p = byId.get(linked);
+  $("invite").textContent = `You're invited to the ${p.name} room ${flag(p.cc)}`;
+  $("invite").hidden = false;
+  if (p.id !== WORLD.id) selectPlace(p, false);
+}
+
+initGlobe();
+if (state.selected && globe) globe.pointOfView({ lat: state.selected.lat, lng: state.selected.lng, altitude: 1.9 });
+if (store.get("dd-ok") === "1") start();
+</script>
+</body>
+</html>
