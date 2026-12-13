@@ -7,7 +7,12 @@
   // The app page and files in /public are served for free; /live, /feed.json and /admin/api reach the Worker.
   "assets": { "directory": "./public", "binding": "ASSETS" },
   // One Durable Object (the Hub) holds the whole live world. SQLite-backed, which the free plan allows.
-  "durable_objects": { "bindings": [{ "name": "HUB", "class_name": "Hub" }] },
+  // "immediate": a deploy switches the Hub to the new code right away (pages reconnect by themselves),
+  // instead of Cloudflare's default of waiting up to 5 minutes.
+  "durable_objects": {
+    "bindings": [{ "name": "HUB", "class_name": "Hub" }],
+    "code_update_strategy": { "mode": "immediate" }
+  },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Hub"] }],
   // The feed job: every minute, a few sources that are due (see SCHEDULE in src/sources.js).
   "triggers": { "crons": ["* * * * *"] },
