@@ -1,0 +1,25 @@
+:root { color-scheme: dark; }
+body { margin: 0; background: radial-gradient(120% 80% at 50% 0%, #0a3a5c 0%, #04182b 45%, #020b16 100%) fixed; color: #eaf9ff;
+  font: 16px/1.6 ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 760px; margin: 0 auto; padding: 24px 20px 64px; }
+h1 { font-size: 30px; margin: 10px 0 4px; }
+h2 { font-size: 19px; margin: 28px 0 8px; color: #a6f7ff; }
+a { color: #5fe3ff; }
+.updated { color: rgba(234, 249, 255, 0.6); margin-top: 0; }
+li { margin: 6px 0; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 10px 0; }
+th, td { text-align: left; vertical-align: top; padding: 9px 8px; border-bottom: 1px solid rgba(255, 255, 255, 0.15); }
+th { color: #a6f7ff; }
+label { display: block; margin: 12px 0 4px; font-weight: 700; font-size: 13px; color: rgba(234, 249, 255, 0.75); }
+input, textarea { width: 100%; box-sizing: border-box; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.28); background: rgba(0, 10, 20, 0.4); color: #eaf9ff; padding: 10px 12px; font: inherit; }
+button { cursor: pointer; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.4); padding: 9px 16px; font: inherit; font-weight: 700; color: #eaf9ff;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.26), rgba(255, 255, 255, 0.08)); }
+button.primary { color: #032033; background: linear-gradient(180deg, #a6f7ff 0%, #45d3f6 48%, #149bd6 52%, #1db8ea 100%); border-color: rgba(255, 255, 255, 0.8); }
+button.danger { color: #ffd9d9; border-color: rgba(255, 140, 140, 0.5); }
+.card { border: 1px solid rgba(255, 255, 255, 0.18); background: rgba(255, 255, 255, 0.06); border-radius: 16px; padding: 12px 14px; margin: 10px 0; }
+.muted { color: rgba(234, 249, 255, 0.6); font-size: 13px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.stat { border-radius: 14px; background: rgba(255, 255, 255, 0.07); padding: 10px 12px; }
+.stat b { display: block; font-size: 22px; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+code { background: rgba(255, 255, 255, 0.1); padding: 1px 6px; border-radius: 6px; }

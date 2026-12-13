@@ -1,89 +1,83 @@
-# DRIP DROP World
+# DRIP DROP
 
-Spin a 3D globe, tap a place, and chat anonymously with whoever is in that room.
-No sign-up, random name each visit, nothing saved. Runs on Cloudflare's free plan.
+**Live:** https://dripdrop-world.hytillidie.workers.dev
+
+A live 3D Earth showing what's happening right now: events, people posting about their city, earthquakes,
+storms, wildfires, rocket launches and the space station. Drop what's going on near you, chat in any place
+(spot, city, country, continent, world, or a single event), meet a stranger 1-on-1, and find creative spaces.
+Free, anonymous, no sign-up. Runs on Cloudflare's free plan.
+
+## How updates go live
+
+Push to the `main` branch on GitHub → Cloudflare builds and deploys automatically (Workers Builds), usually
+in about a minute. To change something, open a Claude chat with this repository and say what you want.
+To undo a bad update, ask Claude to revert the last commit, or roll back in the Cloudflare dashboard
+(Workers & Pages → dripdrop-world → Deployments).
+
+## What's in here
 
 ```
-public/index.html   the whole app page (globe, rooms, chat)
-public/places.js    the list of rooms: edit it to add or remove places
-src/worker.js       the server: rooms, live counts, filters, reports, bans
-wrangler.jsonc      Cloudflare settings (change "name" to rename the app)
+public/index.html     the app page (layout and styles)
+public/app.js         the app: globe, feed, place cards, chat, meet, drops, spaces, menu
+public/places.js      ~350 world places: rooms, flags, placing posts by the city they name
+public/moderation.js  what can be posted (shared by page and server)
+public/demo.js        preview mode with sample data (add ?demo to the address)
+public/admin.html     admin console at /admin
+public/terms.html, privacy.html   legal pages
+src/index.js          the Worker: routes, the every-minute feed job, the Durable Object
+src/hub.js            the live world: rooms, 1-on-1, drops, spaces, reports, bans, admin
+src/sources.js        the live feed sources
+test/                 tests (see below)
 ```
 
-## Put it online for free
+## The live feed (all free, no keys)
 
-You need a free Cloudflare account (cloudflare.com, no card needed for the
-Workers Free plan). Your link will look like
-`https://dripdrop-world.<your-name>.workers.dev`.
+| Source | What it adds | How often |
+| --- | --- | --- |
+| Bluesky public search | people posting about things happening, placed by the city they name | every minute |
+| Mastodon hashtags | same, from city and event hashtags | every 2 min |
+| USGS | earthquakes M1.5+ | 5 min |
+| NASA EONET | wildfires, storms, volcanoes, ice | 30 min |
+| GDACS | disaster alerts | 30 min |
+| NYC Open Data | permitted street events, parades, markets | hourly |
+| The Space Devs | rocket launches in the next 48 h | 2 h |
+| Wikidata | festivals and exhibitions happening now | 6 h |
+| CelesTrak | the space station's orbit | 6 h |
 
-### Option A: from a computer (about 5 minutes)
+Optional: add a free **Ticketmaster** or **SeatGeek** key in `/admin` for thousands of concerts, games and shows.
+Instagram, TikTok and Facebook don't allow this kind of access, and X's API costs money, so they're not included.
 
-1. Install Node.js (nodejs.org, the LTS version).
-2. Unzip this folder, open a terminal in it, and run:
+Posts from other sites: short excerpts only, always linked to the original, gone after 3 hours, and people who
+opt out of third-party apps are skipped.
 
-   ```
-   npm install
-   npx wrangler login
-   npx wrangler deploy
-   ```
+## Admin
 
-3. The last command prints your link. Open it on two phones and chat to test.
+Go to `/admin` and enter the admin key (it is not stored in this repo; only its SHA-256 is, in `src/index.js`).
+From there: see who's online and how each source is doing, set an announcement banner, read Contact messages,
+remove drops and spaces, ban or unban, add event keys, and run sources on demand.
 
-To update later, edit the files and run `npx wrangler deploy` again.
-
-### Option B: from your phone only
-
-Cloudflare's "Deploy to Cloudflare" button builds the app straight from a
-public GitHub repository.
-
-1. Make a free GitHub account and a new **public** repository.
-2. Add these five files with the same folder names (on github.com use
-   Add file > Create new file, type the path such as `src/worker.js`, and
-   paste the contents): `package.json`, `wrangler.jsonc`, `src/worker.js`,
-   `public/index.html`, `public/places.js`.
-3. Open this link with your repository's address on the end:
-   `https://deploy.workers.cloudflare.com/?url=https://github.com/YOUR-NAME/YOUR-REPO`
-4. Connect GitHub and Cloudflare when asked, then tap Deploy.
-
-## What the free plan holds
-
-The whole app runs through one Durable Object (the Hub), which is what keeps
-it free:
-
-| Free plan limit (per day) | What uses it |
-| --- | --- |
-| 100,000 Durable Object requests | 1 per visitor connection, plus 1 per 20 messages sent |
-| 13,000 GB-seconds of compute | One Hub awake all day uses about 10,800; it sleeps when idle |
-| 100,000 Worker requests | 1 per visitor connection (the page itself is free) |
-
-Roughly 30,000 to 40,000 visitors a day fit if each sends about 20 messages.
-Past that, or past a few thousand people online at the same moment, Cloudflare
-starts refusing connections until midnight UTC. The fix is the Workers Paid
-plan ($5 a month plus usage) and, at real scale, splitting rooms across several
-Hubs. Watch the numbers in your Cloudflare dashboard under Workers & Pages.
+New key: set a Cloudflare secret `ADMIN_KEY` (Workers & Pages → dripdrop-world → Settings → Variables and
+secrets), or replace `ADMIN_HASH` in `src/index.js` with the SHA-256 of a new long random key.
 
 ## Safety built in
 
-- 18+ gate before entering
-- Links, emails, @handles, social handles and phone numbers are blocked
-- Rate limits: one message per 0.7 s, six per 10 s, no repeats within 30 s
-- Report button: 3 reports from different people removes someone for 2 hours,
-  then 24 hours, then 7 days
-- Hide button to mute someone for yourself
-- Messages are never stored; IP addresses are only kept as a salted hash for bans
+- 18+ gate with Terms and Privacy
+- No links, @handles, emails, socials or phone numbers in chat; sexual content, slurs and threats blocked
+- Rate limits; three reports from different people = out for 2 h, then 24 h, then 7 days
+- Hide and report on every message, drop, space and stranger
+- No photos or video, no accounts, no GPS (rough area only, from the connection)
+- Chats fade after 30 min, drops after 24 h; IP addresses are only kept as a salted hash for bans
+- Paid features (VIP, boosts, ticketing, bookings) are shown as "coming soon" and take no payments
 
-Before a big launch:
+## Free plan limits
 
-- Add words you never want in a room to `BLOCKED_WORDS` in `src/worker.js`.
-- Optional: set your own salt for IP hashes with `npx wrangler secret put IP_SALT`.
-- Add a short terms and privacy page before submitting to any app store.
+One Durable Object holds everything. Cloudflare's free plan allows 100,000 requests and 13,000 GB-seconds
+of Durable Object time a day; one always-awake hub uses about 11,000. That's thousands of visitors a day.
+If it ever gets busier than that, switch to Workers Paid ($5/month).
 
-## Growth hooks already in
+## Tests
 
-- Every room has its own link (`?room=tokyo`). Visitors who open it land straight in that room.
-- Share and Post-on-X buttons on every place and inside every chat.
-- The busiest rooms glow on the globe and rise to the top, so new visitors find people.
-
-## Run it on your computer
-
-`npm install` then `npx wrangler dev`, and open http://localhost:8787 in two tabs.
+```
+npm test             # feed sources, hub, and the Worker itself on real SQLite (Node 22+)
+python3 test/e2e.py  # clicks through the whole app in Chrome on preview data (needs Playwright)
+```

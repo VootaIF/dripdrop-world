@@ -3,738 +3,430 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-<title>DRIP DROP World: chat with strangers anywhere on Earth</title>
-<meta name="description" content="Spin the globe, pick a place, talk to whoever's there. Anonymous, no sign-up, nothing saved.">
-<meta property="og:title" content="DRIP DROP World">
-<meta property="og:description" content="Spin the globe. Pick a place. Talk to whoever's there. No sign-up.">
+<title>DRIP DROP: what's happening on Earth right now</title>
+<meta name="description" content="A live globe of what's happening right now: events, people's posts, earthquakes, storms and launches. Drop what's going on near you, chat in any place, meet someone new. Free, anonymous, no sign-up.">
+<meta property="og:title" content="DRIP DROP: what's happening on Earth right now">
+<meta property="og:description" content="Watch the whole planet live. Drop what's happening near you, chat anywhere, meet someone new. No sign-up.">
 <meta property="og:type" content="website">
-<meta name="twitter:card" content="summary">
-<meta name="twitter:title" content="DRIP DROP World">
-<meta name="twitter:description" content="Spin the globe. Pick a place. Talk to whoever's there. No sign-up.">
+<meta property="og:image" content="https://dripdrop-world.hytillidie.workers.dev/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="DRIP DROP: what's happening on Earth right now">
+<meta name="twitter:description" content="Watch the whole planet live. Drop what's happening near you, chat anywhere, meet someone new.">
+<meta name="twitter:image" content="https://dripdrop-world.hytillidie.workers.dev/og.jpg">
 <meta name="theme-color" content="#04182b">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M32 4C32 4 12 28 12 40a20 20 0 0 0 40 0C52 28 32 4 32 4z' fill='%235fe3ff'/%3E%3C/svg%3E">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <style>
   :root {
-    --aqua: #5fe3ff;
-    --mint: #7dffcf;
-    --ink: #eaf9ff;
-    --muted: rgba(234, 249, 255, 0.68);
-    --deep: #020b16;
-    --line: rgba(255, 255, 255, 0.26);
+    --aqua: #5fe3ff; --mint: #7dffcf; --coral: #ff8a7a; --sun: #ffd166;
+    --ink: #eaf9ff; --muted: rgba(234, 249, 255, 0.7); --faint: rgba(234, 249, 255, 0.45);
+    --deep: #020b16; --line: rgba(255, 255, 255, 0.24);
     --glass: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.06));
+    --top: env(safe-area-inset-top); --bot: env(safe-area-inset-bottom);
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body {
-    margin: 0; height: 100%; overflow: hidden; color: var(--ink);
+    margin: 0; height: 100%; overflow: hidden; color: var(--ink); overscroll-behavior: none;
     background: radial-gradient(120% 80% at 50% 0%, #0a3a5c 0%, #04182b 45%, var(--deep) 100%);
     font: 15px/1.4 ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   }
-  button { font: inherit; }
-  #globe { position: fixed; inset: 0; }
+  button, input, textarea, select { font: inherit; color: inherit; }
+  a { color: var(--aqua); }
+  [hidden] { display: none !important; }
+  #globe { position: fixed; inset: 0; touch-action: none; }
   .glass {
     background: var(--glass); border: 1px solid var(--line);
     backdrop-filter: blur(16px) saturate(150%); -webkit-backdrop-filter: blur(16px) saturate(150%);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 12px 34px rgba(0, 0, 0, 0.35);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 12px 34px rgba(0, 0, 0, 0.35);
   }
+  .solid { background: linear-gradient(180deg, rgba(14, 52, 82, 0.96), rgba(4, 22, 40, 0.97)); border: 1px solid var(--line); box-shadow: inset 0 1px 0 rgba(255,255,255,0.25), 0 16px 40px rgba(0,0,0,0.45); }
 
-  /* top bar */
-  .top {
-    position: fixed; top: 0; left: 0; right: 0; z-index: 5; pointer-events: none;
-    display: flex; align-items: center; justify-content: space-between;
-    padding: calc(env(safe-area-inset-top) + 12px) 14px 0;
-  }
+  /* ---------- top ---------- */
+  .top { position: fixed; top: 0; left: 0; right: 0; z-index: 5; pointer-events: none; display: flex; align-items: center; gap: 8px; padding: calc(var(--top) + 10px) 12px 0; }
   .top > * { pointer-events: auto; }
-  .logo {
-    display: flex; align-items: center; gap: 8px; font-weight: 850; font-size: 17px; letter-spacing: 0.06em;
-    text-shadow: 0 1px 0 rgba(255, 255, 255, 0.3), 0 0 18px rgba(95, 227, 255, 0.55);
-  }
-  .logo small { font-size: 10px; font-weight: 750; letter-spacing: 0.22em; color: var(--aqua); }
-  .logo svg { filter: drop-shadow(0 0 8px rgba(95, 227, 255, 0.7)); }
-  .pill { display: flex; align-items: center; gap: 7px; padding: 7px 12px; border-radius: 999px; font-size: 13px; font-weight: 650; }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--mint); box-shadow: 0 0 10px var(--mint); }
+  .logo { display: flex; align-items: center; gap: 7px; font-weight: 850; font-size: 17px; letter-spacing: 0.06em; text-shadow: 0 1px 0 rgba(255,255,255,0.3), 0 0 18px rgba(95,227,255,0.55); white-space: nowrap; margin-right: auto; }
+  .logo svg { filter: drop-shadow(0 0 8px rgba(95, 227, 255, 0.7)); flex: none; }
+  .pill { display: flex; align-items: center; gap: 7px; padding: 7px 11px; border-radius: 999px; font-size: 12.5px; font-weight: 700; white-space: nowrap; cursor: pointer; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--mint); box-shadow: 0 0 10px var(--mint); flex: none; }
   .dot.off { background: #ffb35f; box-shadow: 0 0 10px #ffb35f; }
+  .dot.live { animation: blink 1.6s infinite; }
+  @keyframes blink { 50% { opacity: 0.35; } }
+  .icon { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; cursor: pointer; border: 1px solid var(--line); background: rgba(255,255,255,0.12); font-size: 18px; line-height: 1; padding: 0; }
 
-  .quick {
-    position: fixed; left: 0; right: 0; top: calc(env(safe-area-inset-top) + 58px); z-index: 4;
-    display: flex; gap: 8px; justify-content: center; padding: 0 12px; flex-wrap: wrap;
-  }
-  .chip {
-    appearance: none; color: var(--ink); cursor: pointer; font-size: 13px; font-weight: 700;
-    padding: 8px 13px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.32);
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.07));
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 6px 16px rgba(0, 0, 0, 0.25);
-    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
-  }
+  .ticker { position: fixed; z-index: 4; left: 12px; right: 12px; top: calc(var(--top) + 60px); height: 36px; border-radius: 999px; display: flex; align-items: center; gap: 9px; padding: 0 14px 0 10px; cursor: pointer; overflow: hidden; font-size: 13px; }
+  .ticker b { font-size: 10.5px; letter-spacing: 0.14em; color: #ff5f6d; display: flex; align-items: center; gap: 5px; flex: none; }
+  .ticker b i { width: 7px; height: 7px; border-radius: 50%; background: #ff5f6d; box-shadow: 0 0 8px #ff5f6d; animation: blink 1.2s infinite; }
+  .ticker span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; transition: opacity 0.35s, transform 0.35s; }
+  .ticker span.swap { opacity: 0; transform: translateY(8px); }
+  .chips { position: fixed; z-index: 4; left: 0; right: 0; top: calc(var(--top) + 104px); display: flex; gap: 7px; padding: 0 12px 6px; overflow-x: auto; scrollbar-width: none; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chip { appearance: none; cursor: pointer; font-size: 12.5px; font-weight: 750; padding: 7px 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.3); white-space: nowrap; flex: none;
+    background: linear-gradient(180deg, rgba(255,255,255,0.22), rgba(255,255,255,0.06)); box-shadow: inset 0 1px 0 rgba(255,255,255,0.5), 0 5px 14px rgba(0,0,0,0.22); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  .chip.on { color: #032033; border-color: rgba(255,255,255,0.85); background: linear-gradient(180deg, #b6faff 0%, #4fd6f7 50%, #1aa6dc 52%, #2cc0ee 100%); text-shadow: 0 1px 0 rgba(255,255,255,0.45); }
+  .chip small { opacity: 0.75; font-weight: 700; margin-left: 2px; }
+  .banner { position: fixed; z-index: 6; left: 12px; right: 12px; top: calc(var(--top) + 146px); border-radius: 16px; padding: 9px 38px 9px 13px; font-size: 13px; }
+  .banner button { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); border: 0; background: none; font-size: 18px; cursor: pointer; color: var(--muted); }
+  .demo { position: fixed; z-index: 6; left: 50%; transform: translateX(-50%); bottom: calc(var(--bot) + 84px); font-size: 11.5px; padding: 5px 11px; border-radius: 999px; background: rgba(255,179,95,0.2); border: 1px solid rgba(255,179,95,0.5); color: #ffe2bf; white-space: nowrap; }
 
-  .btn {
-    appearance: none; cursor: pointer; color: var(--ink); font-weight: 750; padding: 12px 18px;
-    border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.35);
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0.08));
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 6px 16px rgba(0, 0, 0, 0.25);
-  }
-  .btn.primary {
-    color: #032033; border-color: rgba(255, 255, 255, 0.75); text-shadow: 0 1px 0 rgba(255, 255, 255, 0.5);
-    background: linear-gradient(180deg, #a6f7ff 0%, #45d3f6 48%, #149bd6 52%, #1db8ea 100%);
-  }
-  .btn.danger { color: #ffd9d9; border-color: rgba(255, 140, 140, 0.55); }
+  /* ---------- dock ---------- */
+  .dock { position: fixed; z-index: 5; left: 50%; transform: translateX(-50%); bottom: calc(var(--bot) + 12px); display: flex; gap: 6px; padding: 6px; border-radius: 26px; transition: transform 0.3s, opacity 0.3s; }
+  .dock button { appearance: none; border: 1px solid transparent; background: none; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 7px 11px 6px; border-radius: 20px; font-size: 11px; font-weight: 750; min-width: 64px; }
+  .dock button span { font-size: 21px; line-height: 1; }
+  .dock button.main { color: #032033; border-color: rgba(255,255,255,0.8); background: linear-gradient(180deg, #b6faff 0%, #4fd6f7 50%, #1aa6dc 52%, #2cc0ee 100%); box-shadow: inset 0 1px 0 rgba(255,255,255,0.7), 0 6px 18px rgba(31,182,234,0.45); }
+  body.sheet-open .dock { transform: translate(-50%, 140%); opacity: 0; }
+  .hint { position: fixed; z-index: 3; left: 50%; transform: translateX(-50%); bottom: calc(var(--bot) + 92px); font-size: 12.5px; color: var(--muted); white-space: nowrap; transition: opacity 0.4s; text-shadow: 0 1px 6px rgba(0,0,0,0.6); pointer-events: none; }
+  body.sheet-open .hint, .hint.gone { opacity: 0; }
+
+  /* ---------- buttons ---------- */
+  .btn { appearance: none; cursor: pointer; font-weight: 750; padding: 11px 16px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.34); background: linear-gradient(180deg, rgba(255,255,255,0.26), rgba(255,255,255,0.08)); box-shadow: inset 0 1px 0 rgba(255,255,255,0.55), 0 6px 16px rgba(0,0,0,0.22); text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; color: var(--ink); white-space: nowrap; }
+  .btn.primary { color: #032033; border-color: rgba(255,255,255,0.8); text-shadow: 0 1px 0 rgba(255,255,255,0.5); background: linear-gradient(180deg, #a6f7ff 0%, #45d3f6 48%, #149bd6 52%, #1db8ea 100%); }
+  .btn.danger { color: #ffd9d9; border-color: rgba(255,140,140,0.5); }
   .btn.ghost { background: transparent; box-shadow: none; border-color: transparent; color: var(--muted); }
+  .btn.small { padding: 7px 12px; font-size: 13px; }
   .btn.wide { width: 100%; }
   .btn:disabled { opacity: 0.45; cursor: default; }
+  .row { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+  .row .grow { flex: 1; }
 
-  /* place card */
-  .sheet {
-    position: fixed; left: 12px; right: 12px; bottom: calc(env(safe-area-inset-bottom) + 12px); z-index: 6;
-    border-radius: 24px; padding: 16px; transform: translateY(150%);
-    transition: transform 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.15);
-  }
+  /* ---------- sheets ---------- */
+  .sheet { position: fixed; z-index: 7; left: 0; right: 0; bottom: 0; max-height: 78dvh; display: flex; flex-direction: column; border-radius: 26px 26px 0 0; padding: 8px 14px calc(var(--bot) + 14px); transform: translateY(105%); transition: transform 0.36s cubic-bezier(0.2, 0.9, 0.3, 1.12); }
   .sheet.show { transform: none; }
-  .place { display: flex; gap: 12px; align-items: center; }
-  .flag { font-size: 36px; line-height: 1; }
-  .place h2 { margin: 0; font-size: 22px; line-height: 1.15; }
+  .sheet .grab { width: 42px; height: 5px; border-radius: 9px; background: rgba(255,255,255,0.35); margin: 2px auto 8px; flex: none; cursor: pointer; }
+  .sheet > * { flex: none; }
+  .sheet .body { flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; min-height: 0; margin: 0 -14px; padding: 0 14px 4px; }
+  .head { display: flex; gap: 11px; align-items: center; }
+  .head .flag { font-size: 34px; line-height: 1; }
+  .head h2 { margin: 0; font-size: 21px; line-height: 1.15; }
+  .head .x { margin-left: auto; }
   .sub { color: var(--muted); font-size: 13px; }
-  .row { display: flex; gap: 8px; margin-top: 14px; }
-  .row .btn.primary { flex: 1; }
-  .hint {
-    position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 20px); transform: translateX(-50%);
-    z-index: 3; font-size: 13px; color: var(--muted); white-space: nowrap; transition: opacity 0.3s;
-  }
-  body.has-sheet .hint { opacity: 0; }
+  .tiers { display: flex; gap: 6px; overflow-x: auto; margin: 12px -14px 2px; padding: 0 14px 4px; scrollbar-width: none; }
+  .tiers::-webkit-scrollbar { display: none; }
+  .tiers .chip { font-size: 12px; padding: 6px 10px; }
+  .list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
+  .card { display: flex; gap: 10px; align-items: flex-start; padding: 10px 11px; border-radius: 16px; border: 1px solid rgba(255,255,255,0.16); background: rgba(255,255,255,0.07); cursor: pointer; text-align: left; width: 100%; }
+  .card .k { flex: none; width: 34px; height: 34px; border-radius: 12px; display: grid; place-items: center; font-size: 18px; background: rgba(255,255,255,0.1); box-shadow: inset 0 0 0 1px rgba(255,255,255,0.12); }
+  .card .t { font-weight: 700; font-size: 14px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+  .card .m { font-size: 12px; color: var(--muted); margin-top: 3px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .tag { font-size: 10.5px; font-weight: 800; letter-spacing: 0.04em; padding: 2px 7px; border-radius: 999px; background: rgba(255,255,255,0.12); color: var(--ink); text-transform: uppercase; }
+  .tag.drop { background: rgba(95,227,255,0.22); color: #c8f7ff; }
+  .tag.space { background: rgba(255,209,102,0.22); color: #ffe8b0; }
+  .empty { text-align: center; color: var(--muted); padding: 18px 8px; font-size: 13.5px; }
+  .more-btn { margin: 10px auto 0; display: flex; }
 
-  /* chat */
-  .chat {
-    position: fixed; inset: 0; z-index: 8; height: 100dvh; display: flex; flex-direction: column;
-    background: linear-gradient(180deg, rgba(2, 14, 28, 0.74), rgba(2, 14, 28, 0.93));
-    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
-    transform: translateY(100%); transition: transform 0.35s ease; visibility: hidden;
-  }
-  .chat.show { transform: none; visibility: visible; }
-  .chat-head {
-    display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 20px;
-    margin: calc(env(safe-area-inset-top) + 10px) 10px 0;
-  }
-  .icon {
-    flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; cursor: pointer;
-    border: 1px solid var(--line); background: rgba(255, 255, 255, 0.12); color: var(--ink); font-size: 18px;
-  }
-  .ch-title { flex: 1; min-width: 0; }
-  #chName { font-weight: 800; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .preview {
-    margin: 8px 12px 0; padding: 8px 12px; border-radius: 14px; font-size: 12.5px;
-    background: rgba(255, 179, 95, 0.16); border: 1px solid rgba(255, 179, 95, 0.45); color: #ffe2bf;
-  }
-  .list {
-    flex: 1; overflow-y: auto; list-style: none; margin: 0; padding: 14px 12px 8px;
-    display: flex; flex-direction: column; gap: 10px; overscroll-behavior: contain;
-  }
-  .msg { display: flex; flex-direction: column; align-items: flex-start; max-width: 84%; position: relative; }
+  /* item */
+  .item-title { font-size: 18px; font-weight: 750; line-height: 1.35; margin: 12px 0 6px; overflow-wrap: anywhere; white-space: pre-wrap; }
+  .facts { display: grid; gap: 4px; font-size: 13.5px; color: var(--muted); margin-top: 6px; }
+  .facts b { color: var(--ink); font-weight: 650; }
+  .src-note { font-size: 11.5px; color: var(--faint); margin-top: 10px; }
+
+  /* forms */
+  .field { display: grid; gap: 6px; margin-top: 12px; }
+  .field > span { font-size: 12.5px; font-weight: 750; color: var(--muted); }
+  .input { width: 100%; border-radius: 14px; border: 1px solid rgba(255,255,255,0.26); background: rgba(0,10,20,0.35); padding: 11px 12px; outline: none; font-size: 16px; color: var(--ink); }
+  .input:focus { border-color: var(--aqua); box-shadow: 0 0 0 3px rgba(95,227,255,0.2); }
+  textarea.input { resize: none; min-height: 76px; }
+  .opts { display: flex; gap: 6px; flex-wrap: wrap; }
+  .opts .chip { font-size: 12.5px; padding: 7px 11px; box-shadow: none; }
+  .where { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 14px; background: rgba(255,255,255,0.07); border: 1px dashed rgba(255,255,255,0.3); font-size: 13.5px; }
+  .where b { flex: 1; }
+  .count { font-size: 11.5px; color: var(--faint); text-align: right; }
+  .note { font-size: 12px; color: var(--faint); margin-top: 10px; line-height: 1.45; }
+  .soon { display: flex; gap: 10px; align-items: center; padding: 11px 12px; border-radius: 16px; border: 1px solid rgba(255,209,102,0.4); background: rgba(255,209,102,0.1); font-size: 13px; margin-top: 12px; }
+
+  /* ---------- full panels: chat, meet, spaces, docs ---------- */
+  .panel { position: fixed; inset: 0; z-index: 9; height: 100dvh; display: flex; flex-direction: column; background: linear-gradient(180deg, rgba(2,14,28,0.8), rgba(2,14,28,0.95)); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); transform: translateY(100%); transition: transform 0.35s ease; visibility: hidden; }
+  .panel.show { transform: none; visibility: visible; }
+  .p-head { display: flex; align-items: center; gap: 10px; padding: 7px 9px; border-radius: 20px; margin: calc(var(--top) + 10px) 10px 0; }
+  .p-title { flex: 1; min-width: 0; }
+  .p-title > div:first-child { font-weight: 800; font-size: 16.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .p-body { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 12px; }
+  .msgs { flex: 1; overflow-y: auto; list-style: none; margin: 0; padding: 14px 12px 8px; display: flex; flex-direction: column; gap: 9px; overscroll-behavior: contain; }
+  .msg { display: flex; flex-direction: column; align-items: flex-start; max-width: 84%; }
   .msg.mine { align-self: flex-end; align-items: flex-end; }
   .meta { font-size: 11.5px; color: var(--muted); margin: 0 8px 3px; display: flex; gap: 6px; align-items: center; }
-  .bubble {
-    padding: 9px 13px; border-radius: 18px 18px 18px 6px; border: 1px solid rgba(255, 255, 255, 0.22);
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0.1));
-    overflow-wrap: anywhere; white-space: pre-wrap;
-  }
-  .mine .bubble {
-    border-radius: 18px 18px 6px 18px; color: #022233; border-color: rgba(255, 255, 255, 0.7);
-    background: linear-gradient(180deg, #92f4ff, #2bc0ea);
-  }
-  .more {
-    border: 0; background: none; color: var(--muted); cursor: pointer; padding: 0 4px; font-size: 15px; line-height: 1;
-  }
+  .bubble { padding: 9px 13px; border-radius: 18px 18px 18px 6px; border: 1px solid rgba(255,255,255,0.2); background: linear-gradient(180deg, rgba(255,255,255,0.2), rgba(255,255,255,0.09)); overflow-wrap: anywhere; white-space: pre-wrap; }
+  .mine .bubble { border-radius: 18px 18px 6px 18px; color: #022233; border-color: rgba(255,255,255,0.7); background: linear-gradient(180deg, #92f4ff, #2bc0ea); }
+  .dots { border: 0; background: none; color: var(--muted); cursor: pointer; padding: 0 4px; font-size: 15px; line-height: 1; }
   .sys { align-self: center; text-align: center; font-size: 12px; color: var(--muted); max-width: 92%; }
-  .composer {
-    display: flex; gap: 8px; align-items: center; padding: 6px; border-radius: 999px;
-    margin: 6px 10px calc(env(safe-area-inset-bottom) + 10px);
-  }
-  .composer input {
-    flex: 1; min-width: 0; border: 0; outline: none; background: transparent; color: var(--ink);
-    font: inherit; font-size: 16px; padding: 8px 12px;
-  }
-  .composer input::placeholder { color: rgba(234, 249, 255, 0.5); }
-  .send {
-    flex: none; width: 42px; height: 42px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.7); cursor: pointer;
-    background: linear-gradient(180deg, #a6f7ff, #149bd6); color: #032033; font-size: 17px; font-weight: 900;
-  }
+  .composer { display: flex; gap: 8px; align-items: center; padding: 6px; border-radius: 999px; margin: 6px 10px calc(var(--bot) + 10px); }
+  .composer input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; font-size: 16px; padding: 8px 12px; }
+  .composer input::placeholder { color: rgba(234,249,255,0.5); }
+  .send { flex: none; width: 42px; height: 42px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.7); cursor: pointer; background: linear-gradient(180deg, #a6f7ff, #149bd6); color: #032033; font-size: 17px; font-weight: 900; }
+  .typing { font-size: 12px; color: var(--muted); padding: 0 22px 4px; height: 18px; }
 
-  /* overlays */
-  .overlay {
-    position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 20px;
-    background: radial-gradient(90% 60% at 50% 40%, rgba(10, 58, 92, 0.55), rgba(2, 11, 22, 0.88));
-  }
-  .overlay[hidden] { display: none; }
-  .card { width: 100%; max-width: 400px; border-radius: 28px; padding: 26px 22px; }
-  .card .logo { font-size: 26px; justify-content: center; }
-  .card .logo small { font-size: 12px; }
-  .tag { text-align: center; font-size: 17px; font-weight: 650; margin: 10px 0 4px; }
-  .invite { text-align: center; color: var(--mint); font-weight: 700; margin: 6px 0 0; }
-  .rules { margin: 16px 0; padding: 0; list-style: none; display: grid; gap: 8px; font-size: 14px; color: var(--muted); }
+  .meet-start { margin: auto; width: 100%; max-width: 420px; text-align: center; padding: 20px; }
+  .meet-start h2 { margin: 6px 0 4px; font-size: 24px; }
+  .big-drop { width: 86px; height: 86px; margin: 0 auto 6px; filter: drop-shadow(0 0 22px rgba(95,227,255,0.6)); }
+  .searching .big-drop { animation: bob 1.4s ease-in-out infinite; }
+  @keyframes bob { 50% { transform: translateY(-10px) scale(1.04); } }
+  .ripple { position: relative; }
+  .ripple::before, .ripple::after { content: ''; position: absolute; left: 50%; top: 50%; width: 90px; height: 90px; margin: -45px 0 0 -45px; border-radius: 50%; border: 2px solid rgba(95,227,255,0.6); animation: ring 2.2s ease-out infinite; pointer-events: none; }
+  .ripple::after { animation-delay: 1.1s; }
+  @keyframes ring { from { transform: scale(0.6); opacity: 1; } to { transform: scale(2.6); opacity: 0; } }
+
+  .doc { max-width: 640px; margin: 0 auto; font-size: 14.5px; line-height: 1.55; }
+  .doc h3 { margin: 18px 0 6px; font-size: 16px; }
+  .doc ul { padding-left: 20px; }
+  .doc li { margin: 4px 0; }
+  .menu-list { display: grid; gap: 8px; max-width: 520px; margin: 0 auto; }
+  .menu-list .btn { justify-content: flex-start; }
+  .src-list { display: grid; gap: 8px; }
+  .src-list div { display: flex; justify-content: space-between; gap: 10px; padding: 9px 11px; border-radius: 12px; background: rgba(255,255,255,0.06); font-size: 13px; }
+
+  /* ---------- overlays ---------- */
+  .overlay { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 20px; background: radial-gradient(90% 60% at 50% 40%, rgba(10,58,92,0.6), rgba(2,11,22,0.9)); }
+  .ocard { width: 100%; max-width: 420px; border-radius: 28px; padding: 24px 20px; max-height: 92dvh; overflow-y: auto; }
+  .ocard .logo { font-size: 26px; justify-content: center; margin: 0; }
+  .tagline { text-align: center; font-size: 16.5px; font-weight: 650; margin: 10px 0 2px; }
+  .rules { margin: 14px 0; padding: 0; list-style: none; display: grid; gap: 8px; font-size: 13.5px; color: var(--muted); }
   .rules li::before { content: "💧 "; }
-  .check { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; margin: 4px 0 16px; cursor: pointer; }
+  .check { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; margin: 4px 0 14px; cursor: pointer; }
   .check input { width: 20px; height: 20px; margin: 0; accent-color: #2bc0ea; flex: none; }
-  .menu { align-items: end; padding-bottom: calc(env(safe-area-inset-bottom) + 14px); background: rgba(2, 11, 22, 0.55); }
-  .menu .card { display: grid; gap: 8px; padding: 18px; }
-  .menu .card .sub { text-align: center; margin-bottom: 4px; }
-  .toast {
-    position: fixed; left: 50%; top: calc(env(safe-area-inset-top) + 64px); z-index: 30; max-width: 90vw;
-    transform: translate(-50%, -16px); opacity: 0; pointer-events: none; transition: 0.25s;
-    padding: 9px 15px; border-radius: 999px; font-size: 13.5px; font-weight: 650; text-align: center;
-  }
+  .legal { text-align: center; font-size: 12px; color: var(--faint); margin-top: 12px; }
+  .action-menu { align-items: end; padding-bottom: calc(var(--bot) + 14px); background: rgba(2,11,22,0.55); }
+  .action-menu .ocard { display: grid; gap: 8px; padding: 16px; }
+  .toast { position: fixed; left: 50%; top: calc(var(--top) + 102px); z-index: 30; max-width: 90vw; transform: translate(-50%, -16px); opacity: 0; pointer-events: none; transition: 0.25s; padding: 9px 15px; border-radius: 999px; font-size: 13.5px; font-weight: 650; text-align: center; }
   .toast.show { opacity: 1; transform: translate(-50%, 0); }
-  .places { display: none; position: fixed; inset: 110px 0 0; overflow-y: auto; padding: 8px 12px 120px; z-index: 2; }
-  .places.show { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; align-content: start; }
-  .places .chip { text-align: left; }
+  .toast.bad { border-color: rgba(255,140,140,0.6); }
+  .places { position: fixed; inset: calc(var(--top) + 146px) 0 0; overflow-y: auto; padding: 8px 12px 120px; z-index: 2; display: grid; gap: 8px; align-content: start; }
+  .iss { font-size: 10px; font-weight: 800; letter-spacing: 0.08em; color: #fff; display: flex; align-items: center; gap: 4px; pointer-events: none; transform: translate(-6px, -6px); text-shadow: 0 0 6px #000; }
+  .iss i { width: 9px; height: 9px; border-radius: 50%; background: #fff; box-shadow: 0 0 12px 4px rgba(255,255,255,0.75); }
 
   @media (min-width: 900px) {
-    .chat { left: auto; width: 440px; border-left: 1px solid var(--line); }
-    .sheet { left: auto; right: 24px; width: 380px; bottom: 24px; }
-    body.chatting .sheet { transform: translateY(150%); }
-    body.chatting .hint { opacity: 0; }
+    .sheet { left: auto; right: 20px; bottom: 20px; width: 400px; border-radius: 26px; max-height: calc(100dvh - 200px); }
+    .panel { left: auto; width: 460px; border-left: 1px solid var(--line); }
+    .ticker { left: 50%; right: auto; width: 620px; transform: translateX(-50%); }
+    .chips { justify-content: center; }
+    body.sheet-open .dock { transform: translateX(-50%); opacity: 1; }
+    .banner { left: 50%; right: auto; width: 620px; transform: translateX(-50%); }
   }
-  @media (prefers-reduced-motion: reduce) { .sheet, .chat, .toast { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { .sheet, .panel, .toast, .ticker span { transition: none; } .dot.live, .ticker b i { animation: none; } }
 </style>
 </head>
 <body>
-<div id="globe" aria-label="Globe of chat rooms"></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="dg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c9fbff"/><stop offset="1" stop-color="#1fb6ea"/></linearGradient>
+    <symbol id="drop" viewBox="0 0 64 64"><path d="M32 4C32 4 12 28 12 40a20 20 0 0 0 40 0C52 28 32 4 32 4z" fill="url(#dg)"/><ellipse cx="25" cy="38" rx="4" ry="7" fill="#fff" opacity=".7"/></symbol>
+  </defs>
+</svg>
+<div id="globe" aria-label="Live globe of what's happening"></div>
+<div class="places" id="placeList" hidden></div>
 
 <header class="top">
-  <div class="logo">
-    <svg width="22" height="22" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="dg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c9fbff"/><stop offset="1" stop-color="#1fb6ea"/></linearGradient></defs><path d="M32 4C32 4 12 28 12 40a20 20 0 0 0 40 0C52 28 32 4 32 4z" fill="url(#dg)"/><ellipse cx="25" cy="38" rx="4" ry="7" fill="#fff" opacity=".7"/></svg>
-    <span>DRIP DROP <small>WORLD</small></span>
-  </div>
-  <div class="pill glass" id="onlinePill"><span class="dot off" id="onlineDot"></span><span id="onlineText">Connecting…</span></div>
+  <div class="logo"><svg width="22" height="22"><use href="#drop"/></svg><span>DRIP DROP</span></div>
+  <div class="pill glass" id="livePill" role="button" tabindex="0" aria-label="People online"><span class="dot off" id="liveDot"></span><span id="liveText">Connecting…</span></div>
+  <button class="icon glass" id="menuBtn" aria-label="Menu">☰</button>
 </header>
+<div class="ticker glass" id="ticker" role="button" tabindex="0" aria-label="Latest from around the world"><b><i></i>LIVE</b><span id="tickText">Tuning in to the planet…</span></div>
+<nav class="chips" id="filters" aria-label="Show">
+  <button class="chip on" data-f="all">🌍 All <small id="cAll"></small></button>
+  <button class="chip" data-f="events">🎉 Events <small id="cEvents"></small></button>
+  <button class="chip" data-f="people">💬 People <small id="cPeople"></small></button>
+  <button class="chip" data-f="drops">💧 Drops <small id="cDrops"></small></button>
+  <button class="chip" data-f="nature">🌋 Nature <small id="cNature"></small></button>
+  <button class="chip" data-f="spaces">🏠 Spaces <small id="cSpaces"></small></button>
+</nav>
+<div class="banner glass" id="banner" hidden><span id="bannerText"></span><button id="bannerX" aria-label="Dismiss">×</button></div>
+<div class="demo" id="demoNote" hidden>Preview with sample data. The live site uses real feeds.</div>
+<div class="hint" id="hint">Tap anywhere on Earth</div>
 
-<nav class="quick" aria-label="Quick picks">
-  <button class="chip" id="busiestBtn">🔥 Busiest</button>
-  <button class="chip" id="randomBtn">🎲 Random</button>
-  <button class="chip" id="worldBtn">🌍 World <span id="worldCount"></span></button>
+<nav class="dock glass" id="dock">
+  <button class="main" id="dropBtn"><span>💧</span>Drop</button>
+  <button id="meetBtn"><span>👋</span>Meet</button>
+  <button id="nearBtn"><span>📍</span>Near me</button>
+  <button id="spacesBtn"><span>🏠</span>Spaces</button>
 </nav>
 
-<div class="places" id="placeList" aria-label="All places"></div>
-<div class="hint" id="hint">Tap anywhere on Earth to find a room</div>
-
-<section class="sheet glass" id="sheet" aria-live="polite">
-  <div class="place">
-    <div class="flag" id="sFlag"></div>
-    <div>
-      <h2 id="sName"></h2>
-      <div class="sub" id="sSub"></div>
-    </div>
+<!-- place card -->
+<section class="sheet glass" id="placeSheet" aria-label="Place">
+  <div class="grab" data-close="placeSheet"></div>
+  <div class="head">
+    <div class="flag" id="pFlag"></div>
+    <div><h2 id="pName"></h2><div class="sub" id="pSub"></div></div>
+    <button class="icon x" data-close="placeSheet" aria-label="Close">×</button>
   </div>
+  <div class="tiers" id="pTiers"></div>
   <div class="row">
-    <button class="btn primary" id="joinBtn">Join the chat</button>
-    <button class="btn" id="shareBtn" aria-label="Share this room">Share</button>
-    <button class="btn" id="xBtn" aria-label="Post this room on X">𝕏</button>
+    <button class="btn primary grow" id="pJoin">💬 Join the chat</button>
+    <button class="btn" id="pDrop">💧 Drop here</button>
+    <button class="btn" id="pShare" aria-label="Share">↗</button>
+  </div>
+  <div class="body"><ul class="list" id="pList"></ul><button class="btn small more-btn" id="pMore" hidden>Show more</button></div>
+</section>
+
+<!-- one item -->
+<section class="sheet glass" id="itemSheet" aria-label="Details">
+  <div class="grab" data-close="itemSheet"></div>
+  <div class="head">
+    <div class="flag" id="iIcon"></div>
+    <div><div class="sub" id="iKind"></div><div class="sub" id="iWhen"></div></div>
+    <button class="icon x" data-close="itemSheet" aria-label="Close">×</button>
+  </div>
+  <div class="body">
+    <div class="item-title" id="iTitle"></div>
+    <div class="facts" id="iFacts"></div>
+    <div class="row" id="iActions"></div>
+    <div class="src-note" id="iNote"></div>
   </div>
 </section>
 
-<section class="chat" id="chat" aria-label="Chat room">
-  <div class="chat-head glass">
-    <button class="icon" id="backBtn" aria-label="Back to the globe">‹</button>
-    <div class="ch-title">
-      <div id="chName"></div>
-      <div class="sub" id="chSub"></div>
-    </div>
-    <button class="icon" id="chShareBtn" aria-label="Share this room">↗</button>
+<!-- drop composer -->
+<section class="sheet glass" id="dropSheet" aria-label="Drop something">
+  <div class="grab" data-close="dropSheet"></div>
+  <div class="head"><svg width="34" height="34"><use href="#drop"/></svg><div><h2>Drop it</h2><div class="sub">Everyone sees it on the globe for 24 hours</div></div><button class="icon x" data-close="dropSheet" aria-label="Close">×</button></div>
+  <div class="body">
+    <label class="field"><span>What's happening?</span><textarea class="input" id="dText" maxlength="140" placeholder="Rooftop show at 9, free entry. Night market on Canyon Rd…"></textarea><div class="count" id="dCount">0/140</div></label>
+    <div class="field"><span>What kind?</span><div class="opts" id="dKinds"></div></div>
+    <div class="field"><span>When?</span><div class="opts" id="dWhen"></div><input class="input" type="datetime-local" id="dPick" hidden></div>
+    <div class="field"><span>Where?</span><div class="where"><b id="dWhere">Your area</b><button class="btn small" id="dMove">Pick on globe</button></div></div>
+    <label class="field"><span>Link for tickets or info (optional)</span><input class="input" id="dLink" inputmode="url" placeholder="https://…" maxlength="300"></label>
+    <button class="btn primary wide" id="dGo" style="margin-top:14px">💧 Drop it</button>
+    <div class="note">Drops are public and anonymous. Don't post anyone's home address or private info. Want it pushed to the top? <b>Boosts are coming soon.</b></div>
   </div>
-  <div class="preview" id="previewBar" hidden>Preview mode: this copy isn't connected to a server, so only you see your messages. Chat goes live once it's deployed.</div>
-  <ol class="list" id="list"></ol>
-  <form class="composer glass" id="composer" autocomplete="off">
-    <input id="input" maxlength="280" enterkeyhint="send" placeholder="Say something nice…" aria-label="Message">
+</section>
+
+<!-- space composer -->
+<section class="sheet glass" id="spaceSheet" aria-label="List a space">
+  <div class="grab" data-close="spaceSheet"></div>
+  <div class="head"><div class="flag">🏠</div><div><h2>List your space</h2><div class="sub">Free during launch · shows for 7 days</div></div><button class="icon x" data-close="spaceSheet" aria-label="Close">×</button></div>
+  <div class="body">
+    <label class="field"><span>Name</span><input class="input" id="sName" maxlength="60" placeholder="Canyon Road Studio"></label>
+    <div class="field"><span>Type</span><div class="opts" id="sKinds"></div></div>
+    <div class="row" style="margin-top:0">
+      <label class="field grow"><span>Price</span><input class="input" id="sPrice" maxlength="40" placeholder="$25/hr, free, ask"></label>
+      <label class="field" style="width:110px"><span>Fits</span><input class="input" id="sCap" inputmode="numeric" maxlength="6" placeholder="12"></label>
+    </div>
+    <label class="field"><span>What's it like?</span><textarea class="input" id="sText" maxlength="300" placeholder="Sunny painting studio, easels, sink, 24/7 access…"></textarea></label>
+    <div class="field"><span>Where?</span><div class="where"><b id="sWhere">Your area</b><button class="btn small" id="sMove">Pick on globe</button></div></div>
+    <label class="field"><span>Booking link: your site, Instagram, calendar (optional)</span><input class="input" id="sLink" inputmode="url" placeholder="https://…" maxlength="300"></label>
+    <button class="btn primary wide" id="sGo" style="margin-top:14px">List it</button>
+    <div class="soon">💳 <span>Bookings, ticket sales and payments in DRIP DROP are <b>coming soon</b>. For now, people reach you through your link or the space's chat.</span></div>
+  </div>
+</section>
+
+<!-- contact -->
+<section class="sheet glass" id="contactSheet" aria-label="Contact">
+  <div class="grab" data-close="contactSheet"></div>
+  <div class="head"><div class="flag">✉️</div><div><h2>Contact DRIP DROP</h2><div class="sub">Feedback, problems, takedown requests, business</div></div><button class="icon x" data-close="contactSheet" aria-label="Close">×</button></div>
+  <div class="body">
+    <div class="field"><span>About</span><div class="opts" id="cKinds"></div></div>
+    <label class="field"><span>Message</span><textarea class="input" id="cText" maxlength="1500" placeholder="Tell us what's up. For a takedown, say what and where."></textarea></label>
+    <label class="field"><span>Your email (only if you want a reply)</span><input class="input" id="cEmail" type="email" maxlength="120" placeholder="you@example.com"></label>
+    <button class="btn primary wide" id="cGo" style="margin-top:14px">Send</button>
+  </div>
+</section>
+
+<!-- chat room -->
+<section class="panel" id="chat" aria-label="Chat room">
+  <div class="p-head glass">
+    <button class="icon" id="chBack" aria-label="Back">‹</button>
+    <div class="p-title"><div id="chName"></div><div class="sub" id="chSub"></div></div>
+    <button class="icon" id="chShare" aria-label="Share this room">↗</button>
+  </div>
+  <ol class="msgs" id="chList"></ol>
+  <form class="composer glass" id="chForm" autocomplete="off">
+    <input id="chInput" maxlength="240" enterkeyhint="send" placeholder="Say something nice…" aria-label="Message">
     <button class="send" aria-label="Send">➤</button>
   </form>
 </section>
 
-<div class="overlay" id="gate">
-  <div class="card glass">
-    <div class="logo">
-      <svg width="30" height="30" viewBox="0 0 64 64" aria-hidden="true"><path d="M32 4C32 4 12 28 12 40a20 20 0 0 0 40 0C52 28 32 4 32 4z" fill="url(#dg)"/><ellipse cx="25" cy="38" rx="4" ry="7" fill="#fff" opacity=".7"/></svg>
-      <span>DRIP DROP <small>WORLD</small></span>
+<!-- meet someone -->
+<section class="panel" id="meet" aria-label="Meet someone">
+  <div class="p-head glass">
+    <button class="icon" id="mBack" aria-label="Back">‹</button>
+    <div class="p-title"><div id="mName">Meet someone</div><div class="sub" id="mSub">Anonymous 1-on-1 with a stranger</div></div>
+    <button class="icon" id="mReport" aria-label="Report" hidden>⚑</button>
+  </div>
+  <div class="p-body" id="mStart" style="display:flex">
+    <div class="meet-start" id="mStartInner">
+      <div class="ripple"><svg class="big-drop"><use href="#drop"/></svg></div>
+      <h2 id="mHeadline">Meet someone new</h2>
+      <p class="sub" id="mLine">Random, anonymous, 1-on-1. Skip anytime.</p>
+      <div class="row" style="justify-content:center" id="mModes">
+        <button class="btn primary" id="mAny">🌍 Anywhere</button>
+        <button class="btn" id="mNear">📍 Within 100 miles</button>
+      </div>
+      <button class="btn ghost" id="mCancel" hidden>Stop looking</button>
+      <p class="note" id="mCount"></p>
     </div>
-    <p class="tag">Spin the globe. Pick a place.<br>Talk to whoever's there.</p>
-    <p class="invite" id="invite" hidden></p>
+  </div>
+  <ol class="msgs" id="mList" hidden></ol>
+  <div class="typing" id="mTyping" hidden></div>
+  <div class="row" id="mBar" hidden style="margin:0 10px; justify-content:center">
+    <button class="btn small" id="mNext">⏭ Next person</button>
+    <button class="btn small ghost" id="mLeave">Leave</button>
+  </div>
+  <form class="composer glass" id="mForm" autocomplete="off" hidden>
+    <input id="mInput" maxlength="240" enterkeyhint="send" placeholder="Say hi…" aria-label="Message">
+    <button class="send" aria-label="Send">➤</button>
+  </form>
+</section>
+
+<!-- spaces list -->
+<section class="panel" id="spaces" aria-label="Creative spaces">
+  <div class="p-head glass">
+    <button class="icon" id="spBack" aria-label="Back">‹</button>
+    <div class="p-title"><div>Creative spaces</div><div class="sub">Studios, venues, galleries and rooms to rent or share</div></div>
+  </div>
+  <div class="p-body">
+    <button class="btn primary wide" id="spNew">＋ List your space (free)</button>
+    <div class="opts" id="spKinds" style="margin-top:12px"></div>
+    <ul class="list" id="spList"></ul>
+    <div class="soon">💳 <span>Booking, ticketing and payments are <b>coming soon</b>, along with DRIP DROP VIP.</span></div>
+  </div>
+</section>
+
+<!-- menu & documents -->
+<section class="panel" id="docs" aria-label="Info">
+  <div class="p-head glass">
+    <button class="icon" id="docBack" aria-label="Back">‹</button>
+    <div class="p-title"><div id="docTitle">DRIP DROP</div><div class="sub" id="docSub"></div></div>
+  </div>
+  <div class="p-body"><div class="doc" id="docBody"></div></div>
+</section>
+
+<!-- message actions -->
+<div class="overlay action-menu" id="actions" hidden>
+  <div class="ocard glass">
+    <div class="sub" id="aTitle" style="text-align:center"></div>
+    <button class="btn wide" id="aHide">Hide their messages</button>
+    <button class="btn wide danger" id="aReport">Report</button>
+    <button class="btn wide ghost" id="aCancel">Cancel</button>
+  </div>
+</div>
+
+<!-- first visit -->
+<div class="overlay" id="gate" hidden>
+  <div class="ocard glass">
+    <div class="logo"><svg width="30" height="30"><use href="#drop"/></svg><span>DRIP DROP</span></div>
+    <p class="tagline">Watch the whole planet live.<br>Drop what's happening. Meet people anywhere.</p>
     <ul class="rules">
-      <li>Anonymous: no sign-up, no profile, a random name each visit</li>
-      <li>Nothing is saved. Leave and it's gone.</li>
-      <li>No links, socials or phone numbers</li>
-      <li>Be kind. Enough reports and you're out.</li>
+      <li>Free and anonymous: no sign-up, no profile</li>
+      <li>Chats fade after 30 minutes, drops after 24 hours</li>
+      <li>No links, socials or phone numbers in chat</li>
+      <li>Be kind. Three reports and you're out for a while.</li>
     </ul>
-    <label class="check"><input type="checkbox" id="ageOk"> <span>I'm 18 or older and I'll keep it respectful.</span></label>
+    <label class="check"><input type="checkbox" id="ageOk"> <span>I'm 18 or older and I agree to the <a href="terms.html" target="_blank" rel="noopener">Terms</a> and <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.</span></label>
     <button class="btn primary wide" id="enterBtn" disabled>Dive in</button>
   </div>
 </div>
 
-<div class="overlay menu" id="menu" hidden>
-  <div class="card glass">
-    <div class="sub" id="menuTitle"></div>
-    <button class="btn wide" id="mHide">Hide their messages</button>
-    <button class="btn wide danger" id="mReport">Report</button>
-    <button class="btn wide ghost" id="mCancel">Cancel</button>
-  </div>
-</div>
-
 <div class="overlay" id="banned" hidden>
-  <div class="card glass" style="text-align:center">
-    <div class="flag">🌊</div>
+  <div class="ocard glass" style="text-align:center">
+    <div style="font-size:40px">🌊</div>
     <h2>You're out for a while</h2>
     <p class="sub" id="bannedText">Other people reported you. Come back later and keep it kind.</p>
   </div>
 </div>
 
-<div class="toast glass" id="toast" role="status"></div>
+<div class="toast glass" id="toast" role="status" aria-live="polite"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/globe.gl@2/dist/globe.gl.min.js"></script>
-<script type="module">
-import { PLACES, WORLD } from "./places.js";
-
-const TEX = "https://cdn.jsdelivr.net/npm/three-globe/example/img/";
-const $ = (id) => document.getElementById(id);
-const byId = new Map([...PLACES, WORLD].map((p) => [p.id, p]));
-
-const state = {
-  ws: null, live: false, everLive: false, preview: false, retry: 0, pingTimer: null,
-  me: null, room: null, selected: null, counts: {}, online: 0, hidden: new Set(), menuFor: null,
-};
-
-// ---------- small helpers ----------
-const flag = (cc) => (cc && /^[A-Z]{2}$/.test(cc)
-  ? String.fromCodePoint(...[...cc].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65)) : "🌍");
-const ascii = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "");
-const countOf = (id) => state.counts[id] || 0;
-const people = (n) => (n === 1 ? "1 person here" : `${n} people here`);
-const store = {
-  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
-  set(k, v) { try { localStorage.setItem(k, v); } catch {} },
-};
-let toastTimer;
-function toast(text) {
-  const t = $("toast");
-  t.textContent = text;
-  t.classList.add("show");
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove("show"), 2600);
-}
-
-// ---------- globe ----------
-let globe = null;
-const rings = () => PLACES.filter((p) => countOf(p.id) > 0).map((p) => ({ ...p, n: countOf(p.id) }));
-const labels = () => {
-  const list = rings();
-  const sel = state.selected;
-  if (sel && sel.id !== WORLD.id && !list.some((p) => p.id === sel.id)) list.push({ ...sel, n: 0 });
-  return list;
-};
-
-function webglOk() {
-  try {
-    const c = document.createElement("canvas");
-    return !!(c.getContext("webgl2") || c.getContext("webgl"));
-  } catch { return false; }
-}
-
-function initGlobe() {
-  if (typeof window.Globe !== "function" || !webglOk()) return showPlaceList();
-  try {
-    globe = new window.Globe($("globe"), { animateIn: true })
-      .globeImageUrl(TEX + "earth-blue-marble.jpg")
-      .bumpImageUrl(TEX + "earth-topology.png")
-      .backgroundImageUrl(TEX + "night-sky.png")
-      .showAtmosphere(true)
-      .atmosphereColor("#5fe3ff")
-      .atmosphereAltitude(0.22)
-      .pointsData(PLACES)
-      .pointLat("lat").pointLng("lng")
-      .pointAltitude((p) => 0.01 + Math.min(0.14, countOf(p.id) * 0.012))
-      .pointRadius((p) => (state.selected?.id === p.id ? 0.55 : countOf(p.id) ? 0.42 : 0.3))
-      .pointColor((p) => (state.selected?.id === p.id ? "#ffffff" : countOf(p.id) ? "#7dffcf" : "rgba(170,235,255,0.85)"))
-      .pointResolution(10)
-      .onPointClick((p) => selectPlace(p, true))
-      .ringsData(rings())
-      .ringLat("lat").ringLng("lng")
-      .ringColor(() => (t) => `rgba(125,255,207,${(1 - t).toFixed(2)})`)
-      .ringMaxRadius((d) => 2 + Math.min(6, Math.sqrt(d.n) * 1.6))
-      .ringPropagationSpeed(1.6)
-      .ringRepeatPeriod((d) => Math.max(500, 1600 - d.n * 60))
-      .labelsData(labels())
-      .labelLat("lat").labelLng("lng")
-      .labelText((d) => (d.n ? `${ascii(d.name)}  ${d.n}` : ascii(d.name)))
-      .labelSize(0.95)
-      .labelDotRadius(0.3)
-      .labelAltitude(0.012)
-      .labelResolution(2)
-      .labelColor(() => "rgba(255,255,255,0.95)")
-      .onLabelClick((d) => selectPlace(byId.get(d.id), true))
-      .onGlobeClick(({ lat, lng }) => selectPlace(nearest(lat, lng), true))
-      .width(window.innerWidth)
-      .height(window.innerHeight);
-    const controls = globe.controls();
-    controls.autoRotate = true;
-    controls.autoRotateSpeed = 0.45;
-    globe.pointOfView({ lat: 22, lng: -40, altitude: 2.5 });
-    $("globe").addEventListener("pointerdown", () => { controls.autoRotate = false; }, { passive: true });
-    window.addEventListener("resize", () => globe.width(window.innerWidth).height(window.innerHeight));
-  } catch (err) {
-    console.warn("Globe failed, showing the list instead", err);
-    globe = null;
-    showPlaceList();
-  }
-}
-
-let redrawQueued = false;
-function redrawGlobe() {
-  if (!globe || redrawQueued) return;
-  redrawQueued = true;
-  requestAnimationFrame(() => {
-    redrawQueued = false;
-    globe.pointsData(PLACES).ringsData(rings()).labelsData(labels());
-  });
-}
-
-function nearest(lat, lng) {
-  const r = Math.PI / 180;
-  const v = (a, b) => [Math.cos(a * r) * Math.cos(b * r), Math.cos(a * r) * Math.sin(b * r), Math.sin(a * r)];
-  const q = v(lat, lng);
-  let best = PLACES[0], bestDot = -2;
-  for (const p of PLACES) {
-    const w = v(p.lat, p.lng);
-    const d = q[0] * w[0] + q[1] * w[1] + q[2] * w[2];
-    if (d > bestDot) { bestDot = d; best = p; }
-  }
-  return best;
-}
-
-function showPlaceList() {
-  const box = $("placeList");
-  box.classList.add("show");
-  $("hint").textContent = "Pick a place to find a room";
-  renderPlaceList();
-}
-function renderPlaceList() {
-  const box = $("placeList");
-  if (!box.classList.contains("show")) return;
-  box.replaceChildren();
-  const sorted = [...PLACES].sort((a, b) => countOf(b.id) - countOf(a.id) || a.name.localeCompare(b.name));
-  for (const p of sorted) {
-    const b = document.createElement("button");
-    b.className = "chip";
-    b.textContent = `${flag(p.cc)} ${p.name}${countOf(p.id) ? ` · ${countOf(p.id)}` : ""}`;
-    b.onclick = () => selectPlace(p, false);
-    box.append(b);
-  }
-}
-
-// ---------- place card ----------
-function selectPlace(p, fly) {
-  if (!p) return;
-  state.selected = p;
-  $("sFlag").textContent = flag(p.cc);
-  $("sName").textContent = p.name;
-  updateSheetCount();
-  $("sheet").classList.add("show");
-  document.body.classList.add("has-sheet");
-  if (globe && fly && p.id !== WORLD.id) {
-    globe.controls().autoRotate = false;
-    globe.pointOfView({ lat: p.lat, lng: p.lng, altitude: 1.7 }, 900);
-  }
-  redrawGlobe();
-}
-function updateSheetCount() {
-  const p = state.selected;
-  if (!p) return;
-  const n = countOf(p.id);
-  $("sSub").textContent = state.preview ? "Preview mode" : n ? `${people(n)} now` : "Nobody yet. Be the first and share it.";
-}
-
-// ---------- chat ----------
-function openChat(id) {
-  const p = byId.get(id);
-  if (!p) return;
-  state.room = id;
-  history.replaceState(null, "", `?room=${encodeURIComponent(id)}`);
-  $("chName").textContent = `${flag(p.cc)} ${p.name}`;
-  updateChatCount();
-  $("list").replaceChildren();
-  $("previewBar").hidden = !state.preview;
-  $("chat").classList.add("show");
-  document.body.classList.add("chatting");
-  if (state.live) send({ t: "join", room: id });
-  else if (state.preview) addSys(`You're in ${p.name}. Be kind.`);
-  else addSys("Connecting…");
-  setTimeout(() => $("input").focus({ preventScroll: true }), 350);
-}
-function closeChat() {
-  if (state.live && state.room) send({ t: "leave" });
-  state.room = null;
-  history.replaceState(null, "", location.pathname);
-  $("chat").classList.remove("show");
-  document.body.classList.remove("chatting");
-  $("input").blur();
-}
-function updateChatCount() {
-  if (!state.room) return;
-  const n = countOf(state.room);
-  $("chSub").textContent = state.preview ? "Preview mode" : state.live ? people(Math.max(n, 1)) : "Reconnecting…";
-}
-
-function nearBottom() {
-  const l = $("list");
-  return l.scrollHeight - l.scrollTop - l.clientHeight < 120;
-}
-function append(el) {
-  const l = $("list");
-  const stick = nearBottom();
-  l.append(el);
-  while (l.children.length > 200) l.firstChild.remove();
-  if (stick) l.scrollTop = l.scrollHeight;
-}
-function addSys(text) {
-  const li = document.createElement("li");
-  li.className = "sys";
-  li.textContent = text;
-  append(li);
-}
-function addMsg(m) {
-  if (!m || !m.from || state.hidden.has(m.from.id)) return;
-  const mine = state.me && m.from.id === state.me.id;
-  const li = document.createElement("li");
-  li.className = mine ? "msg mine" : "msg";
-  li.dataset.from = m.from.id;
-  const meta = document.createElement("div");
-  meta.className = "meta";
-  const who = document.createElement("span");
-  who.textContent = `${flag(m.from.country)} ${mine ? "You" : m.from.name}`;
-  meta.append(who);
-  if (!mine) {
-    const more = document.createElement("button");
-    more.className = "more";
-    more.textContent = "⋯";
-    more.setAttribute("aria-label", `Report or hide ${m.from.name}`);
-    more.onclick = () => openMenu(m.from);
-    meta.append(more);
-  }
-  const bubble = document.createElement("div");
-  bubble.className = "bubble";
-  bubble.textContent = m.text;
-  li.append(meta, bubble);
-  append(li);
-}
-
-function openMenu(from) {
-  state.menuFor = from;
-  $("menuTitle").textContent = from.name;
-  $("menu").hidden = false;
-}
-function closeMenu() { $("menu").hidden = true; state.menuFor = null; }
-
-// ---------- connection ----------
-function send(obj) {
-  if (state.ws && state.ws.readyState === 1) state.ws.send(JSON.stringify(obj));
-}
-
-function connect() {
-  if (location.protocol === "file:") return enterPreview();
-  const scheme = location.protocol === "https:" ? "wss://" : "ws://";
-  const url = `${scheme}${location.host}/ws${state.room ? `?room=${encodeURIComponent(state.room)}` : ""}`;
-  let ws;
-  try { ws = new WebSocket(url); } catch { return enterPreview(); }
-  state.ws = ws;
-  const giveUp = setTimeout(() => { if (ws.readyState !== 1) ws.close(); }, 7000);
-
-  ws.onopen = () => {
-    clearTimeout(giveUp);
-    state.live = true;
-    state.everLive = true;
-    state.retry = 0;
-    clearInterval(state.pingTimer);
-    state.pingTimer = setInterval(() => send({ t: "ping" }), 25000);
-    setOnline();
-  };
-  ws.onmessage = (e) => {
-    let m;
-    try { m = JSON.parse(e.data); } catch { return; }
-    handle(m);
-  };
-  ws.onclose = (e) => {
-    clearTimeout(giveUp);
-    clearInterval(state.pingTimer);
-    const wasLive = state.live;
-    state.live = false;
-    if (state.ws !== ws) return;
-    if (e.code === 4003) return;
-    if (!state.everLive) return enterPreview();
-    setOnline();
-    updateChatCount();
-    if (wasLive && state.room) addSys("Connection lost. Reconnecting…");
-    const wait = Math.min(15000, 1000 * 2 ** state.retry++);
-    setTimeout(() => { if (!state.live) connect(); }, wait);
-  };
-}
-
-function handle(m) {
-  if (m.t === "hello") {
-    state.me = m.you;
-    applyCounts(m);
-    if (state.room && m.room === state.room) {
-      addSys(`You're in ${byId.get(state.room).name} as ${flag(m.you.country)} ${m.you.name}. Be kind.`);
-    } else if (state.room) {
-      send({ t: "join", room: state.room });
-    }
-  } else if (m.t === "joined") {
-    if (m.room !== state.room) return;
-    state.counts[m.room] = m.count;
-    updateChatCount();
-    addSys(`You're in ${byId.get(m.room).name} as ${flag(state.me?.country)} ${state.me?.name}. Be kind.`);
-  } else if (m.t === "counts") {
-    applyCounts(m);
-  } else if (m.t === "msg") {
-    if (state.room) addMsg(m);
-  } else if (m.t === "notice") {
-    toast(m.text);
-  } else if (m.t === "banned") {
-    const mins = Math.max(1, Math.round((m.until - Date.now()) / 60000));
-    $("bannedText").textContent = `Other people reported you. You can come back in about ${mins >= 120 ? Math.round(mins / 60) + " hours" : mins + " minutes"}.`;
-    $("banned").hidden = false;
-  }
-}
-
-function applyCounts(m) {
-  state.online = m.online || 0;
-  state.counts = m.rooms || {};
-  setOnline();
-  updateSheetCount();
-  updateChatCount();
-  $("worldCount").textContent = countOf(WORLD.id) ? `· ${countOf(WORLD.id)}` : "";
-  redrawGlobe();
-  renderPlaceList();
-}
-
-function setOnline() {
-  if (state.preview) {
-    $("onlineDot").className = "dot off";
-    $("onlineText").textContent = "Preview";
-  } else if (state.live) {
-    $("onlineDot").className = "dot";
-    $("onlineText").textContent = `${state.online.toLocaleString()} online`;
-  } else {
-    $("onlineDot").className = "dot off";
-    $("onlineText").textContent = "Reconnecting…";
-  }
-}
-
-function enterPreview() {
-  state.preview = true;
-  state.live = false;
-  state.me = { id: "you", name: "You", country: "" };
-  setOnline();
-  updateSheetCount();
-  if (state.room) {
-    $("previewBar").hidden = false;
-    $("list").replaceChildren();
-    addSys(`You're in ${byId.get(state.room).name}. Be kind.`);
-    updateChatCount();
-  }
-}
-
-// ---------- sharing ----------
-function roomUrl(p) { return `${location.origin}${location.pathname}?room=${encodeURIComponent(p.id)}`; }
-function shareText(p) {
-  return p.id === WORLD.id
-    ? "Talking to strangers from everywhere right now 🌍"
-    : `Chatting with strangers in ${p.name} right now ${flag(p.cc)}`;
-}
-async function share(p) {
-  if (!p) return;
-  const url = roomUrl(p), text = shareText(p);
-  if (navigator.share) {
-    try { await navigator.share({ text, url }); return; } catch (e) { if (e && e.name === "AbortError") return; }
-  }
-  try { await navigator.clipboard.writeText(`${text} ${url}`); toast("Link copied"); }
-  catch { toast(url); }
-}
-function postOnX(p) {
-  if (!p) return;
-  const intent = `https://twitter.com/intent/tweet?text=${encodeURIComponent(shareText(p))}&url=${encodeURIComponent(roomUrl(p))}`;
-  window.open(intent, "_blank", "noopener");
-}
-
-// ---------- wiring ----------
-$("ageOk").addEventListener("change", (e) => { $("enterBtn").disabled = !e.target.checked; });
-$("enterBtn").addEventListener("click", () => { store.set("dd-ok", "1"); start(); });
-$("joinBtn").addEventListener("click", () => state.selected && openChat(state.selected.id));
-$("shareBtn").addEventListener("click", () => share(state.selected));
-$("xBtn").addEventListener("click", () => postOnX(state.selected));
-$("chShareBtn").addEventListener("click", () => share(byId.get(state.room)));
-$("backBtn").addEventListener("click", closeChat);
-$("worldBtn").addEventListener("click", () => selectPlace(WORLD, false));
-$("randomBtn").addEventListener("click", () => selectPlace(PLACES[Math.floor(Math.random() * PLACES.length)], true));
-$("busiestBtn").addEventListener("click", () => {
-  const top = rings().sort((a, b) => b.n - a.n)[0];
-  if (top) return selectPlace(byId.get(top.id), true);
-  toast("Nobody's out yet. Start a room and share it!");
-  selectPlace(PLACES[Math.floor(Math.random() * PLACES.length)], true);
-});
-$("mCancel").addEventListener("click", closeMenu);
-$("menu").addEventListener("click", (e) => { if (e.target === $("menu")) closeMenu(); });
-$("mHide").addEventListener("click", () => {
-  const f = state.menuFor;
-  if (f) {
-    hideFrom(f.id);
-    toast(`Hid ${f.name}`);
-  }
-  closeMenu();
-});
-$("mReport").addEventListener("click", () => {
-  const f = state.menuFor;
-  if (f) {
-    if (state.live) send({ t: "report", id: f.id });
-    else toast("Reported");
-    hideFrom(f.id);
-  }
-  closeMenu();
-});
-function hideFrom(id) {
-  state.hidden.add(id);
-  for (const li of [...$("list").children]) if (li.dataset.from === id) li.remove();
-}
-$("composer").addEventListener("submit", (e) => {
-  e.preventDefault();
-  const input = $("input");
-  const text = input.value.trim();
-  if (!text || !state.room) return;
-  if (state.live) send({ t: "msg", text });
-  else if (state.preview) addMsg({ from: state.me, text });
-  else return toast("Still connecting…");
-  input.value = "";
-});
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") { if (!$("menu").hidden) closeMenu(); else if (state.room) closeChat(); }
-});
-document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible" && state.everLive && !state.live && state.ws?.readyState !== 0) connect();
-});
-
-let started = false;
-function start() {
-  if (started) return;
-  started = true;
-  $("gate").hidden = true;
-  connect();
-  if (state.room) openChat(state.room);
-}
-
-// Deep link: ?room=tokyo opens that room straight after the gate.
-const linked = new URLSearchParams(location.search).get("room");
-if (linked && byId.has(linked)) {
-  state.room = linked;
-  const p = byId.get(linked);
-  $("invite").textContent = `You're invited to the ${p.name} room ${flag(p.cc)}`;
-  $("invite").hidden = false;
-  if (p.id !== WORLD.id) selectPlace(p, false);
-}
-
-initGlobe();
-if (state.selected && globe) globe.pointOfView({ lat: state.selected.lat, lng: state.selected.lng, altitude: 1.9 });
-if (store.get("dd-ok") === "1") start();
-</script>
+<script type="module" src="app.js"></script>
 </body>
 </html>

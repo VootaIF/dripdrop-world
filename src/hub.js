@@ -1,0 +1,562 @@
+// The live world. One instance holds every open globe: the feed, chat rooms, 1-on-1 strangers,
+// drops, spaces, reports and bans. Plain JS with no Cloudflare imports, so tests run it anywhere;
+// src/index.js wraps it in a Durable Object with SQLite storage.
+//
+// Page -> server
+//   hi {dev, n, since}            say hello (since = time of the feed the page already has)
+//   name {n}                      change display name
+//   join {key} · leave · say {x}  place chat rooms (keys in public/places.js)
+//   report {who, mid}             report someone in a room
+//   seek {mode: any|near} · unseek · psay {x} · type · next · preport     1-on-1 strangers
+//   drop {x, k, start, at, link}  post something happening (lives 24 h)
+//   space {name, k, x, price, cap, at, link}   list a creative space (lives 7 days)
+//   going {id} · ireport {id} · del {id}       RSVP, report an item, delete your own
+//   contact {kind, x, email, about}            message the team (admin inbox)
+//   ping
+// Server -> page
+//   init {id, me, stats, banner} · items {items} · gone {ids} · stats {...} · banner {x}
+//   room {key, n, hist} · rcount {key, n} · msg {key, id, from, n, x, ts}
+//   paired {partner} · pmsg {x, ts} · ptype · unpaired {why} · arc {a, b}
+//   ok {x} · err {x} · banned {until}
+import { ROOM_RX, eventRoom, miles, nearest } from '../public/places.js';
+import { checkText, okLink } from '../public/moderation.js';
+
+const M = 6e4, H = 36e5, D = 864e5;
+export const DROP_KINDS = ['event', 'party', 'music', 'art', 'food', 'sports', 'hang', 'ask', 'market'];
+export const SPACE_KINDS = ['studio', 'venue', 'gallery', 'rehearsal', 'workshop', 'other'];
+export const LIMITS = {
+  text: 240, dropText: 140, spaceName: 60, spaceText: 300, hist: 40, histAge: 30 * M,
+  sayGap: 700, burst: 6, burstWin: 10e3, repeatWin: 30e3, psayGap: 450,
+  dropGap: 60e3, dropsLive: 5, spaceGap: 10 * M, spacesLive: 3, reportsToAct: 3, nearMiles: 100,
+  feedMax: 2500, itemsMax: 6000, perPlaceSocial: 30, contactPerHour: 3,
+};
+// 1st, 2nd, 3rd+ removal: how long the device and (shorter, since phones share addresses) the network stay out.
+const BAN_DEV = [2 * H, 24 * H, 7 * D], BAN_IP = [15 * M, 2 * H, 24 * H];
+const PRIVATE = ['dev', 'ip', 'goers'];
+
+const str = (v, n) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n) : '');
+const okAt = (a) => Array.isArray(a) && a.length === 2 && a.every((x) => typeof x === 'number' && isFinite(x)) && Math.abs(a[0]) <= 85 && Math.abs(a[1]) <= 180;
+const coarse = (a) => (okAt(a) ? [Math.round(a[0] * 2) / 2, Math.round(a[1] * 2) / 2] : null);
+const rid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+
+export class HubCore {
+  constructor({ store, now = () => Date.now(), random = Math.random }) {
+    this.store = store; this.now = now; this.random = random;
+    this.clients = new Map(); this.rooms = new Map(); this.items = new Map(); this.queue = [];
+    this.bans = new Map(); this.reports = new Map(); this.itemReports = new Map(); this.noPair = new Set();
+    this.seq = 0; this.lastStats = ''; this.feedCache = null; this.feedAt = 0; this.dirty = true; this.repLog = [];
+  }
+
+  load() {
+    const st = this.store, now = this.now();
+    st.init();
+    for (const it of st.items(now)) this.items.set(it.id, it);
+    for (const b of st.bans(now - 30 * D)) this.bans.set(b.k, b);
+    for (const m of st.chat(now - LIMITS.histAge)) this.room(m.key).hist.push(m);
+    for (const r of this.rooms.values()) r.hist.sort((a, b) => a.ts - b.ts).splice(0, Math.max(0, r.hist.length - LIMITS.hist));
+    try { this.repLog = JSON.parse(st.get('replog') || '[]'); } catch { this.repLog = []; }
+  }
+
+  /* --------------------------------------------------------- connections */
+  connect(sock, meta = {}) {
+    const id = 'c' + (++this.seq).toString(36) + Math.floor(this.random() * 1e6).toString(36);
+    this.clients.set(id, {
+      id, sock, ok: false, dev: '', ip: str(meta.ip, 40), at: coarse(meta.at), city: str(meta.city, 40), cc: str(meta.cc, 2).toUpperCase(),
+      n: 'Someone', room: null, mode: null, seekT: 0, partner: null, times: [], last: '', lastAt: 0, pLast: 0,
+      dropT: 0, spaceT: 0, goT: 0, nameT: 0, contactT: [], reported: new Set(),
+    });
+    return id;
+  }
+  send(c, o) { try { c.sock.send(o); } catch { /* gone */ } }
+  each(fn) { for (const c of this.clients.values()) if (c.ok) fn(c); }
+  /** Send one message to everyone, serialized once. */
+  broadcast(o) {
+    const raw = JSON.stringify(o);
+    for (const c of this.clients.values()) if (c.ok) { try { c.sock.sendRaw ? c.sock.sendRaw(raw) : c.sock.send(o); } catch { /* gone */ } }
+  }
+  /** Banned until when (0 = not banned). Ban rows stay 30 days after they end so repeat removals escalate. */
+  banUntil(c) {
+    const now = this.now();
+    return Math.max(...['d:' + c.dev, 'i:' + c.ip].map((k) => { const b = this.bans.get(k); return b && b.until > now ? b.until : 0; }));
+  }
+
+  message(id, d) {
+    const c = this.clients.get(id), now = this.now();
+    if (!c || !d || typeof d.t !== 'string') return;
+    if (d.t !== 'hi' && !c.ok) return;
+    switch (d.t) {
+      case 'hi': return this.hello(c, d, now);
+      case 'ping': return;
+      case 'name': {
+        const n = this.cleanName(d.n);
+        if (!n) return this.send(c, { t: 'err', x: 'Pick a name with 2 to 24 letters, no links or handles.' });
+        if (now - c.nameT < 10e3) return this.send(c, { t: 'err', x: 'One name change every 10 seconds.' });
+        c.nameT = now; c.n = n;
+        return this.send(c, { t: 'ok', x: 'You are now ' + n + '.' });
+      }
+      case 'join': return this.join(c, str(d.key, 48), now);
+      case 'leave': return this.leaveRoom(c);
+      case 'say': return this.say(c, d, now);
+      case 'report': return this.reportPerson(c, str(d.who, 40), now);
+      case 'seek': {
+        this.unpair(c, 'left');
+        c.mode = d.mode === 'near' ? 'near' : 'any'; c.seekT = now;
+        if (c.mode === 'near' && !c.at) { c.mode = null; return this.send(c, { t: 'err', x: "We couldn't tell your area. Try Anywhere." }); }
+        if (!this.queue.includes(c.id)) this.queue.push(c.id);
+        return this.match();
+      }
+      case 'unseek': c.mode = null; this.queue = this.queue.filter((q) => q !== c.id); return;
+      case 'psay': {
+        const p = c.partner && this.clients.get(c.partner), x = str(d.x, LIMITS.text);
+        if (!p || !x) return;
+        if (now - c.pLast < LIMITS.psayGap) return this.send(c, { t: 'err', x: 'Slow down a little.' });
+        const why = checkText(x);
+        if (why) return this.send(c, { t: 'err', x: why });
+        c.pLast = now;
+        return this.send(p, { t: 'pmsg', x, ts: now });
+      }
+      case 'type': { const p = c.partner && this.clients.get(c.partner); if (p) this.send(p, { t: 'ptype' }); return; }
+      case 'next': return this.unpair(c, 'next');
+      case 'preport': {
+        const p = c.partner && this.clients.get(c.partner);
+        if (!p) return;
+        this.noPair.add(c.dev + '|' + p.dev); this.noPair.add(p.dev + '|' + c.dev);
+        this.unpair(c, 'left');
+        this.countReport(c, p, now, '1-on-1');
+        return this.send(c, { t: 'ok', x: "Reported. You won't be matched with them again." });
+      }
+      case 'drop': return this.drop(c, d, now);
+      case 'space': return this.space(c, d, now);
+      case 'going': return this.going(c, str(d.id, 90), now);
+      case 'ireport': return this.reportItem(c, str(d.id, 90), now);
+      case 'del': {
+        const it = this.items.get(str(d.id, 90));
+        if (!it || !it.dev || it.dev !== c.dev) return;
+        this.remove([it.id]);
+        return this.send(c, { t: 'ok', x: 'Deleted.' });
+      }
+      case 'contact': return this.contact(c, d, now);
+      default: return;
+    }
+  }
+
+  hello(c, d, now) {
+    c.dev = c.dev || str(d.dev, 40);
+    c.n = this.cleanName(d.n) || c.n;
+    const until = this.banUntil(c);
+    if (until) { this.send(c, { t: 'banned', until }); try { c.sock.close(); } catch { /* */ } return; }
+    if (c.ok) return;
+    c.ok = true;
+    this.send(c, { t: 'init', id: c.id, me: { n: c.n, at: c.at, city: c.city, cc: c.cc }, stats: this.stats(), banner: this.store.get('banner') || '' });
+    const since = +d.since || 0;
+    if (since > 0) {
+      const newer = [];
+      for (const it of this.items.values()) if ((it.u || it.ts) > since) newer.push(this.pub(it));
+      if (newer.length) this.send(c, { t: 'items', items: newer.slice(-1500) });
+    }
+  }
+  cleanName(v) {
+    const n = str(v, 24);
+    return n.length >= 2 && !checkText(n) ? n : '';
+  }
+  close(id) {
+    const c = this.clients.get(id);
+    if (!c) return;
+    this.leaveRoom(c); this.unpair(c, 'left');
+    this.queue = this.queue.filter((q) => q !== id);
+    this.clients.delete(id);
+  }
+
+  /* --------------------------------------------------------------- rooms */
+  room(key) {
+    let r = this.rooms.get(key);
+    if (!r) { r = { members: new Set(), hist: [] }; this.rooms.set(key, r); }
+    return r;
+  }
+  join(c, key, now) {
+    if (!ROOM_RX.test(key)) return this.send(c, { t: 'err', x: "That room doesn't exist." });
+    this.leaveRoom(c);
+    const r = this.room(key);
+    r.members.add(c.id); c.room = key;
+    r.hist = r.hist.filter((m) => now - m.ts < LIMITS.histAge);
+    this.send(c, { t: 'room', key, n: r.members.size, hist: r.hist });
+    this.roomCount(key);
+  }
+  leaveRoom(c) {
+    const key = c.room, r = key && this.rooms.get(key);
+    c.room = null;
+    if (!r) return;
+    r.members.delete(c.id);
+    if (!r.members.size && !r.hist.length) this.rooms.delete(key);
+    this.roomCount(key);
+  }
+  roomCount(key) {
+    const r = this.rooms.get(key);
+    if (!r) return;
+    for (const mid of r.members) { const o = this.clients.get(mid); if (o) this.send(o, { t: 'rcount', key, n: r.members.size }); }
+  }
+  say(c, d, now) {
+    const r = c.room && this.rooms.get(c.room);
+    const x = str(d.x, LIMITS.text);
+    if (!r || !x) return;
+    c.times = c.times.filter((t) => now - t < LIMITS.burstWin);
+    if (now - (c.times[c.times.length - 1] || 0) < LIMITS.sayGap || c.times.length >= LIMITS.burst) return this.send(c, { t: 'err', x: 'Slow down a little.' });
+    const key = x.toLowerCase().slice(0, 80);
+    if (key === c.last && now - c.lastAt < LIMITS.repeatWin) return this.send(c, { t: 'err', x: 'You just said that.' });
+    const why = checkText(x);
+    if (why) return this.send(c, { t: 'err', x: why });
+    c.times.push(now); c.last = key; c.lastAt = now;
+    const m = { key: c.room, id: rid(), from: c.id, n: c.n, x, ts: now };
+    r.hist.push(m);
+    if (r.hist.length > LIMITS.hist) r.hist.shift();
+    this.store.putChat(m);
+    for (const mid of r.members) { const o = this.clients.get(mid); if (o) this.send(o, { t: 'msg', ...m }); }
+  }
+  reportPerson(c, who, now) {
+    const t = this.clients.get(who);
+    if (!t || t.id === c.id) return;
+    if (c.reported.has(t.id)) return this.send(c, { t: 'err', x: 'You already reported them.' });
+    c.reported.add(t.id);
+    this.noPair.add(c.dev + '|' + t.dev); this.noPair.add(t.dev + '|' + c.dev);
+    this.countReport(c, t, now, 'room ' + (c.room || ''));
+    this.send(c, { t: 'ok', x: 'Reported. Thanks for keeping it chill.' });
+  }
+  /** Three different people reporting someone within a day removes them for a while. */
+  countReport(c, t, now, where) {
+    this.log({ ts: now, what: 'person', where, by: c.dev, about: t.dev, n: t.n });
+    if (!t.dev || (c.ip && c.ip === t.ip)) return;
+    const set = this.reports.get(t.dev) || new Map();
+    set.set(c.ip || c.dev, now);
+    for (const [k, ts] of set) if (now - ts > D) set.delete(k);
+    this.reports.set(t.dev, set);
+    if (set.size >= LIMITS.reportsToAct) { this.reports.delete(t.dev); this.strike(t.dev, t.ip, 'reported by ' + set.size + ' people'); }
+  }
+  strike(dev, ip, why) {
+    const now = this.now(), prev = this.bans.get('d:' + dev);
+    const recent = prev && prev.until > now - 30 * D ? prev.strikes || 0 : 0;
+    const strikes = Math.min(recent + 1, BAN_DEV.length);
+    const devBan = { k: 'd:' + dev, until: now + BAN_DEV[strikes - 1], strikes };
+    this.bans.set(devBan.k, devBan); this.store.putBan(devBan);
+    if (ip) { const ipBan = { k: 'i:' + ip, until: now + BAN_IP[strikes - 1], strikes }; this.bans.set(ipBan.k, ipBan); this.store.putBan(ipBan); }
+    this.log({ ts: now, what: 'ban', about: dev, why, strikes });
+    for (const o of [...this.clients.values()]) {
+      if ((dev && o.dev === dev) || (ip && o.ip === ip)) {
+        const until = this.banUntil(o);
+        if (!until) continue;
+        this.send(o, { t: 'banned', until });
+        try { o.sock.close(); } catch { /* */ }
+        this.close(o.id);
+      }
+    }
+  }
+  log(e) {
+    this.repLog.push(e);
+    if (this.repLog.length > 120) this.repLog.splice(0, this.repLog.length - 120);
+    this.store.set('replog', JSON.stringify(this.repLog));
+  }
+
+  /* --------------------------------------------------------- 1-on-1 */
+  compat(a, b) {
+    if (a.dev && a.dev === b.dev) return false;
+    if (this.noPair.has(a.dev + '|' + b.dev)) return false;
+    if (a.mode === 'near' || b.mode === 'near') return !!(a.at && b.at && miles(a.at[0], a.at[1], b.at[0], b.at[1]) <= LIMITS.nearMiles);
+    return true;
+  }
+  match() {
+    const q = this.queue.map((id) => this.clients.get(id)).filter((c) => c && c.mode && !c.partner).sort((a, b) => a.seekT - b.seekT);
+    const used = new Set();
+    for (let i = 0; i < q.length; i++) {
+      if (used.has(q[i].id)) continue;
+      for (let j = i + 1; j < q.length; j++) {
+        if (used.has(q[j].id) || !this.compat(q[i], q[j])) continue;
+        used.add(q[i].id); used.add(q[j].id);
+        this.pair(q[i], q[j]);
+        break;
+      }
+    }
+    this.queue = this.queue.filter((id) => !used.has(id) && this.clients.has(id) && this.clients.get(id).mode);
+  }
+  pair(a, b) {
+    a.partner = b.id; b.partner = a.id; a.mode = b.mode = null;
+    const d = a.at && b.at ? Math.round(miles(a.at[0], a.at[1], b.at[0], b.at[1])) : null;
+    const where = (c) => c.city || (c.at && nearest(c.at[0], c.at[1], 200)?.n) || '';
+    this.send(a, { t: 'paired', partner: { n: b.n, city: where(b), cc: b.cc, d } });
+    this.send(b, { t: 'paired', partner: { n: a.n, city: where(a), cc: a.cc, d } });
+    if (a.at && b.at) this.broadcast({ t: 'arc', a: a.at, b: b.at });
+  }
+  unpair(c, why) {
+    const p = c.partner && this.clients.get(c.partner);
+    c.partner = null;
+    if (p && p.partner === c.id) { p.partner = null; this.send(p, { t: 'unpaired', why }); }
+  }
+
+  /* ------------------------------------------------- drops and spaces */
+  placeAt(c, at) {
+    if (okAt(at)) return [+at[0].toFixed(3), +at[1].toFixed(3)];
+    if (!c.at) return null;
+    // "my area": the rough area the network says, spread a little so drops don't stack
+    return [+(c.at[0] + (this.random() - 0.5) * 0.08).toFixed(3), +(c.at[1] + (this.random() - 0.5) * 0.08).toFixed(3)];
+  }
+  mine(c, src) { let n = 0; for (const it of this.items.values()) if (it.src === src && it.dev && it.dev === c.dev) n++; return n; }
+  drop(c, d, now) {
+    const x = str(d.x, LIMITS.dropText);
+    if (x.length < 3) return this.send(c, { t: 'err', x: "Say what's happening." });
+    const why = checkText(x);
+    if (why) return this.send(c, { t: 'err', x: why });
+    const link = d.link ? okLink(String(d.link)) : '';
+    if (d.link && !link) return this.send(c, { t: 'err', x: 'That link doesn’t look right. Use a full https:// address.' });
+    const at = this.placeAt(c, d.at);
+    if (!at) return this.send(c, { t: 'err', x: 'Tap the globe where it’s happening first.' });
+    if (now - c.dropT < LIMITS.dropGap) return this.send(c, { t: 'err', x: 'One drop a minute.' });
+    if (c.dev && this.mine(c, 'drop') >= LIMITS.dropsLive) return this.send(c, { t: 'err', x: 'You have 5 live drops. Delete one or let it expire.' });
+    let start = +d.start || now;
+    if (start < now - H || start > now + 7 * D) start = now;
+    c.dropT = now;
+    const id = 'drop:' + rid(), p = nearest(at[0], at[1], 150);
+    const it = { id, src: 'drop', kind: DROP_KINDS.includes(d.k) ? d.k : 'event', title: x, text: '', url: link, lat: at[0], lng: at[1],
+      place: p ? p.n : 'Somewhere', cc: p ? p.cc : '', who: c.n, start, end: null, exp: Math.min(now + 8 * D, Math.max(now + 24 * H, start + 4 * H)),
+      ts: now, u: now, room: eventRoom(id), going: 0, goers: [], dev: c.dev, ip: c.ip };
+    this.ingest([it]);
+    this.send(c, { t: 'ok', x: 'Dropped! It glows on the globe for 24 hours.', id });
+  }
+  space(c, d, now) {
+    const name = str(d.name, LIMITS.spaceName), x = str(d.x, LIMITS.spaceText), price = str(d.price, 40);
+    if (name.length < 3) return this.send(c, { t: 'err', x: 'Give your space a name.' });
+    for (const t of [name, x, price]) { const why = checkText(t); if (why) return this.send(c, { t: 'err', x: why }); }
+    const link = d.link ? okLink(String(d.link)) : '';
+    if (d.link && !link) return this.send(c, { t: 'err', x: 'That link doesn’t look right. Use a full https:// address.' });
+    const at = this.placeAt(c, d.at);
+    if (!at) return this.send(c, { t: 'err', x: 'Tap the globe where your space is first.' });
+    if (now - c.spaceT < LIMITS.spaceGap) return this.send(c, { t: 'err', x: 'One listing every 10 minutes.' });
+    if (c.dev && this.mine(c, 'space') >= LIMITS.spacesLive) return this.send(c, { t: 'err', x: 'You have 3 live listings. Delete one first.' });
+    c.spaceT = now;
+    const id = 'space:' + rid(), p = nearest(at[0], at[1], 150);
+    const cap = Math.max(0, Math.min(100000, Math.round(+d.cap || 0)));
+    const it = { id, src: 'space', kind: SPACE_KINDS.includes(d.k) ? d.k : 'other', title: name, text: x, price, cap, url: link, lat: at[0], lng: at[1],
+      place: p ? p.n : 'Somewhere', cc: p ? p.cc : '', who: c.n, start: now, end: null, exp: now + 7 * D, ts: now, u: now, room: eventRoom(id), dev: c.dev, ip: c.ip };
+    this.ingest([it]);
+    this.send(c, { t: 'ok', x: 'Listed! Your space shows for 7 days.', id });
+  }
+  going(c, id, now) {
+    const it = this.items.get(id);
+    if (!it || !c.dev) return;
+    if (now - c.goT < 800) return;
+    c.goT = now;
+    const set = new Set(it.goers || []);
+    if (set.has(c.dev)) set.delete(c.dev); else set.add(c.dev);
+    it.goers = [...set].slice(-5000); it.going = it.goers.length; it.u = now;
+    this.store.putItem(it); this.dirty = true;
+    this.broadcast({ t: 'items', items: [this.pub(it)] });
+  }
+  reportItem(c, id, now) {
+    const it = this.items.get(id);
+    if (!it) return;
+    if (it.dev && it.dev === c.dev) return;
+    const set = this.itemReports.get(id) || new Map();
+    if (set.has(c.ip || c.dev)) return this.send(c, { t: 'err', x: 'You already reported this.' });
+    set.set(c.ip || c.dev, now); this.itemReports.set(id, set);
+    this.log({ ts: now, what: 'item', id, title: it.title, by: c.dev, n: set.size });
+    this.send(c, { t: 'ok', x: 'Reported. Thanks.' });
+    if (set.size >= LIMITS.reportsToAct) {
+      this.itemReports.delete(id);
+      this.remove([id]);
+      if (it.dev) this.strike(it.dev, it.ip, 'item removed after reports: ' + it.title.slice(0, 60));
+    }
+  }
+  contact(c, d, now) {
+    c.contactT = c.contactT.filter((t) => now - t < H);
+    if (c.contactT.length >= LIMITS.contactPerHour) return this.send(c, { t: 'err', x: 'Thanks! You can send more in a little while.' });
+    const x = str(d.x, 1500);
+    if (x.length < 5) return this.send(c, { t: 'err', x: 'Write a few words first.' });
+    const email = str(d.email, 120);
+    const row = { ts: now, kind: ['feedback', 'problem', 'legal', 'business'].includes(d.kind) ? d.kind : 'feedback', x,
+      email: /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(email) ? email : '', about: str(d.about, 90), dev: c.dev, n: c.n, city: c.city };
+    c.contactT.push(now);
+    this.store.inboxAdd(row);
+    this.send(c, { t: 'ok', x: 'Sent. Thank you!' });
+  }
+
+  /* ----------------------------------------------------------- the feed */
+  pub(it) { const o = {}; for (const k in it) if (!PRIVATE.includes(k)) o[k] = it[k]; return o; }
+  ingest(list, report) {
+    const now = this.now(), fresh = [];
+    for (const it of Array.isArray(list) ? list : []) {
+      if (!it || !it.id || !(it.exp > now) || typeof it.lat !== 'number' || typeof it.lng !== 'number') continue;
+      const old = this.items.get(it.id);
+      if (old && old.title === it.title && old.start === it.start && old.exp === it.exp && old.text === it.text) continue;
+      const next = old ? { ...it, ts: old.ts, u: now, going: old.going, goers: old.goers } : { ...it, u: now };
+      this.items.set(it.id, next);
+      this.store.putItem(next);
+      fresh.push(next);
+    }
+    if (fresh.length) this.dirty = true;
+    const gone = this.trim(now);
+    const out = fresh.filter((it) => !gone.has(it.id));
+    if (out.length) this.broadcast({ t: 'items', items: out.map((it) => this.pub(it)) });
+    if (report) this.store.set('srclog', JSON.stringify({ ...this.srclog(), ...report }));
+    return { fresh: out.length, total: this.items.size };
+  }
+  srclog() { try { return JSON.parse(this.store.get('srclog') || '{}'); } catch { return {}; } }
+  remove(ids) {
+    const gone = ids.filter((id) => this.items.delete(id));
+    if (!gone.length) return;
+    this.store.delItems(gone); this.dirty = true;
+    this.broadcast({ t: 'gone', ids: gone });
+  }
+  /** Drop expired items, keep posts spread out (at most N per place), and cap the total. */
+  trim(now) {
+    const gone = new Set();
+    for (const [id, it] of this.items) if (it.exp <= now) gone.add(id);
+    const perPlace = new Map();
+    for (const it of this.items.values()) {
+      if (gone.has(it.id) || (it.src !== 'bluesky' && it.src !== 'mastodon')) continue;
+      const k = it.place || 'x';
+      (perPlace.get(k) || perPlace.set(k, []).get(k)).push(it);
+    }
+    for (const list of perPlace.values()) {
+      if (list.length <= LIMITS.perPlaceSocial) continue;
+      list.sort((a, b) => b.start - a.start).slice(LIMITS.perPlaceSocial).forEach((it) => gone.add(it.id));
+    }
+    if (this.items.size - gone.size > LIMITS.itemsMax) {
+      const extra = [...this.items.values()].filter((it) => !gone.has(it.id) && it.src !== 'drop' && it.src !== 'space').sort((a, b) => a.u - b.u);
+      extra.slice(0, this.items.size - gone.size - LIMITS.itemsMax).forEach((it) => gone.add(it.id));
+    }
+    if (gone.size) {
+      const ids = [...gone];
+      ids.forEach((id) => this.items.delete(id));
+      this.store.delItems(ids); this.dirty = true;
+      this.broadcast({ t: 'gone', ids });
+    }
+    return gone;
+  }
+  /** What a page loads first. Rebuilt at most every 10 s, since it is the biggest thing the hub makes. */
+  feedJSON() {
+    const now = this.now();
+    if (this.feedCache && (!this.dirty || now - this.feedAt < 10e3)) return this.feedCache;
+    const rank = (it) => (it.src === 'drop' || it.src === 'space' ? 0 : 1) * 1e13 + Math.abs((it.start || it.ts) - now);
+    const items = [...this.items.values()].filter((it) => it.exp > now).sort((a, b) => rank(a) - rank(b)).slice(0, LIMITS.feedMax).map((it) => this.pub(it));
+    let iss = null;
+    try { iss = JSON.parse(this.store.get('iss') || 'null'); } catch { iss = null; }
+    this.feedCache = JSON.stringify({ ts: now, items, iss });
+    this.feedAt = now; this.dirty = false;
+    return this.feedCache;
+  }
+  stats() {
+    const cells = new Map(), rooms = [];
+    let people = 0, searching = 0;
+    for (const c of this.clients.values()) {
+      if (!c.ok) continue;
+      people++;
+      if (c.mode) searching++;
+      if (c.at) { const k = c.at.join(','); cells.set(k, (cells.get(k) || 0) + 1); }
+    }
+    for (const [key, r] of this.rooms) if (r.members.size) rooms.push([key, r.members.size]);
+    rooms.sort((a, b) => b[1] - a[1]);
+    return { people, searching, cells: [...cells].map(([k, n]) => [...k.split(',').map(Number), n]), rooms: rooms.slice(0, 80) };
+  }
+  tick() {
+    const now = this.now();
+    this.trim(now);
+    for (const [key, r] of this.rooms) {
+      r.hist = r.hist.filter((m) => now - m.ts < LIMITS.histAge);
+      if (!r.members.size && !r.hist.length) this.rooms.delete(key);
+    }
+    this.store.trimChat(now - LIMITS.histAge);
+    const st = this.stats(), sig = JSON.stringify(st);
+    if (sig !== this.lastStats) { this.lastStats = sig; this.broadcast({ t: 'stats', ...st }); }
+  }
+
+  /* --------------------------------------------------------- feed jobs */
+  /** Which sources are due: the most overdue first, at most `max`. Marks them as run. */
+  due(schedule, max) {
+    const now = this.now(), late = [];
+    for (const [name, every] of Object.entries(schedule)) {
+      const last = +(this.store.get('run:' + name) || 0);
+      if (now - last >= every) late.push([name, (now - last) / every]);
+    }
+    late.sort((a, b) => b[1] - a[1]);
+    const pick = late.slice(0, max).map((x) => x[0]);
+    for (const n of pick) this.store.set('run:' + n, String(now));
+    return pick;
+  }
+  plan(schedule, max) { return { due: this.due(schedule, max), keys: this.keys() }; }
+  /** A source failed: try it again in `delay` instead of waiting a full interval. */
+  retrySoon(name, every, delay) { this.store.set('run:' + name, String(this.now() - every + delay)); }
+  keys() {
+    const out = {};
+    for (const k of ['TICKETMASTER_KEY', 'SEATGEEK_CLIENT_ID']) { const v = this.store.get('key:' + k); if (v) out[k] = v; }
+    return out;
+  }
+  setIss(tle) { if (tle && tle.l1 && tle.l2) { this.store.set('iss', JSON.stringify(tle)); this.dirty = true; } }
+
+  /* --------------------------------------------------------------- admin */
+  admin(op, a = {}) {
+    const now = this.now();
+    switch (op) {
+      case 'stats': {
+        const bySrc = {};
+        for (const it of this.items.values()) bySrc[it.src] = (bySrc[it.src] || 0) + 1;
+        let bans = 0;
+        for (const b of this.bans.values()) if (b.until > now) bans++;
+        const st = this.stats();
+        return { people: st.people, searching: st.searching, rooms: st.rooms.slice(0, 20), items: bySrc, total: this.items.size,
+          inbox: this.store.inboxCount(), bans, sources: this.srclog(), banner: this.store.get('banner') || '',
+          keys: { TICKETMASTER_KEY: !!this.store.get('key:TICKETMASTER_KEY'), SEATGEEK_CLIENT_ID: !!this.store.get('key:SEATGEEK_CLIENT_ID') } };
+      }
+      case 'inbox': return { rows: this.store.inboxList(150) };
+      case 'inbox_del': this.store.inboxDel(+a.id); return { ok: true };
+      case 'user_items': return { items: [...this.items.values()].filter((it) => it.src === 'drop' || it.src === 'space').sort((x, y) => y.ts - x.ts).slice(0, 300)
+        .map((it) => ({ ...this.pub(it), dev: it.dev, reports: (this.itemReports.get(it.id) || new Map()).size })) };
+      case 'reports': return { log: this.repLog.slice().reverse(), bans: [...this.bans.values()].filter((b) => b.until > now) };
+      case 'remove': { const id = str(a.id, 90); if (!this.items.has(id)) return { ok: false }; this.remove([id]); return { ok: true }; }
+      case 'ban': {
+        const dev = str(a.dev, 40);
+        if (!dev) return { ok: false };
+        this.strike(dev, '', 'by admin');
+        return { ok: true };
+      }
+      case 'unban': { const k = str(a.k, 50); this.bans.delete(k); this.store.delBan(k); return { ok: true }; }
+      case 'banner': {
+        const x = str(a.x, 200);
+        this.store.set('banner', x);
+        this.broadcast({ t: 'banner', x });
+        return { ok: true, banner: x };
+      }
+      case 'keys': {
+        for (const k of ['TICKETMASTER_KEY', 'SEATGEEK_CLIENT_ID']) {
+          if (typeof a[k] !== 'string') continue;
+          const v = a[k].trim().slice(0, 120);
+          if (v) this.store.set('key:' + k, v); else this.store.del('key:' + k);
+        }
+        return { ok: true, keys: Object.fromEntries(['TICKETMASTER_KEY', 'SEATGEEK_CLIENT_ID'].map((k) => [k, !!this.store.get('key:' + k)])) };
+      }
+      case 'rerun': { const n = str(a.name, 30); this.store.del('run:' + n); return { ok: true }; }
+      default: return { error: 'unknown op' };
+    }
+  }
+  /** Slow down anyone guessing the admin key: after 8 wrong keys in 10 minutes, a network waits. */
+  adminGate(ip, failed) {
+    const now = this.now();
+    this.gate = this.gate || new Map();
+    const list = (this.gate.get(ip) || []).filter((t) => now - t < 10 * M);
+    if (failed) list.push(now);
+    this.gate.set(ip, list);
+    return list.length < 8;
+  }
+}
+
+/** In-memory storage with the same shape as the SQLite one (tests). */
+export function memoryStore() {
+  const items = new Map(), bans = new Map(), chat = new Map(), meta = new Map(), inbox = [];
+  let seq = 0;
+  return {
+    init() {}, items: (now) => [...items.values()].filter((i) => i.exp > now).map((i) => JSON.parse(JSON.stringify(i))),
+    putItem: (it) => items.set(it.id, JSON.parse(JSON.stringify(it))), delItems: (ids) => ids.forEach((i) => items.delete(i)),
+    bans: (now) => [...bans.values()].filter((b) => b.until > now), putBan: (b) => bans.set(b.k, { ...b }), delBan: (k) => bans.delete(k),
+    chat: (since) => [...chat.values()].filter((m) => m.ts > since), putChat: (m) => chat.set(m.id, { ...m }),
+    trimChat: (before) => { for (const [k, m] of chat) if (m.ts < before) chat.delete(k); },
+    inboxAdd: (r) => { inbox.push({ id: ++seq, ...r }); if (inbox.length > 500) inbox.shift(); }, inboxList: (n) => inbox.slice(-n).reverse(),
+    inboxDel: (id) => { const i = inbox.findIndex((r) => r.id === id); if (i >= 0) inbox.splice(i, 1); }, inboxCount: () => inbox.length,
+    get: (k) => (meta.has(k) ? meta.get(k) : null), set: (k, v) => meta.set(k, String(v)), del: (k) => meta.delete(k),
+  };
+}

@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Admin · DRIP DROP</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="legal.css">
+</head>
+<body>
+<main>
+<p><a href="./">← DRIP DROP</a></p>
+<h1>Admin</h1>
+
+<section id="login" class="card">
+  <label for="key">Admin key</label>
+  <input id="key" type="password" autocomplete="current-password" placeholder="dd_…">
+  <p class="row" style="margin-top:10px"><button class="primary" id="go">Open</button><span class="muted">Kept in this tab only.</span></p>
+  <p class="muted" id="loginMsg"></p>
+</section>
+
+<div id="app" hidden>
+  <p class="row"><button id="refresh">Refresh</button><button id="logout">Lock</button><span class="muted" id="when"></span></p>
+
+  <h2>Right now</h2>
+  <div class="grid" id="stats"></div>
+
+  <h2>Live feed sources</h2>
+  <div id="sources"></div>
+  <p class="muted">Sources run on their own every few minutes. To fill a source right now, pick up to 3:</p>
+  <div class="row" id="runRow"></div>
+
+  <h2>Announcement banner</h2>
+  <div class="card">
+    <input id="banner" maxlength="200" placeholder="Shown at the top for everyone. Empty = no banner.">
+    <p class="row" style="margin-top:8px"><button class="primary" id="saveBanner">Save banner</button></p>
+  </div>
+
+  <h2>Inbox</h2>
+  <div id="inbox"></div>
+
+  <h2>Drops and spaces</h2>
+  <div id="items"></div>
+
+  <h2>Reports and bans</h2>
+  <div id="bans"></div>
+  <div id="log"></div>
+
+  <h2>Event listing keys (optional)</h2>
+  <div class="card">
+    <p class="muted">Free keys add thousands of concerts, games and shows. Ticketmaster: developer.ticketmaster.com (Consumer Key). SeatGeek: seatgeek.com/account/develop (Client ID). Saved keys are never shown again; leave a box empty to keep the current one.</p>
+    <label for="tm">Ticketmaster Consumer Key <span id="tmSet"></span></label><input id="tm" autocomplete="off">
+    <label for="sg">SeatGeek Client ID <span id="sgSet"></span></label><input id="sg" autocomplete="off">
+    <p class="row" style="margin-top:8px"><button class="primary" id="saveKeys">Save keys</button><button class="danger" id="clearKeys">Remove both</button></p>
+  </div>
+</div>
+</main>
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const when = (t) => (t ? new Date(t).toLocaleString() : '');
+const SOURCES = ['bluesky', 'mastodon', 'usgs', 'eonet', 'gdacs', 'nyc', 'launches', 'wikidata', 'iss', 'ticketmaster', 'seatgeek'];
+let key = sessionStorage.getItem('ddkey') || '';
+
+async function api(op, args = {}) {
+  const r = await fetch('/admin/api', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key, op, args }) });
+  const j = await r.json().catch(() => ({ error: 'Bad response (' + r.status + ')' }));
+  if (!r.ok || j.error) throw new Error(j.error || 'Error ' + r.status);
+  return j;
+}
+async function open() {
+  key = $('key').value.trim() || key;
+  try {
+    await api('stats');
+    sessionStorage.setItem('ddkey', key);
+    $('login').hidden = true; $('app').hidden = false;
+    load();
+  } catch (e) { $('loginMsg').textContent = e.message; }
+}
+async function load() {
+  try {
+    const [st, inbox, items, rep] = await Promise.all([api('stats'), api('inbox'), api('user_items'), api('reports')]);
+    $('when').textContent = 'Updated ' + new Date().toLocaleTimeString();
+    const cell = (n, l) => `<div class="stat"><b>${esc(n)}</b>${esc(l)}</div>`;
+    $('stats').innerHTML = cell(st.people, 'people online') + cell(st.searching, 'looking to meet') + cell(st.total, 'things on the globe')
+      + cell(st.inbox, 'inbox messages') + cell(st.bans, 'active bans') + Object.entries(st.items).sort((a, b) => b[1] - a[1]).map(([k, n]) => cell(n, k)).join('');
+    $('sources').innerHTML = Object.entries(st.sources).sort().map(([k, v]) => `<div class="card"><b>${esc(k)}</b> · ${esc(when(v.at))} · ${v.err ? '<span style="color:#ff9b9b">' + esc(v.err) + '</span>' : esc(v.n) + ' items'}</div>`).join('') || '<p class="muted">No runs yet. The first runs start within a minute of deploying.</p>';
+    $('banner').value = st.banner || '';
+    $('tmSet').textContent = st.keys.TICKETMASTER_KEY ? '(set)' : '(not set)';
+    $('sgSet').textContent = st.keys.SEATGEEK_CLIENT_ID ? '(set)' : '(not set)';
+    $('inbox').innerHTML = inbox.rows.map((r) => `<div class="card"><div class="muted">${esc(when(r.ts))} · ${esc(r.kind)} · ${esc(r.n || '')} ${r.city ? '· ' + esc(r.city) : ''} ${r.email ? '· <a href="mailto:' + esc(r.email) + '">' + esc(r.email) + '</a>' : ''}</div><p style="white-space:pre-wrap;margin:6px 0">${esc(r.x)}</p>${r.about ? '<div class="muted">About: ' + esc(r.about) + '</div>' : ''}<button data-del-inbox="${esc(r.id)}">Delete</button></div>`).join('') || '<p class="muted">Empty.</p>';
+    $('items').innerHTML = items.items.map((it) => `<div class="card"><b>${esc(it.title)}</b><div class="muted">${esc(it.src)} · ${esc(it.kind)} · ${esc(it.place)} · ${esc(when(it.ts))} · by ${esc(it.who)} · ${esc(it.reports)} reports</div>${it.url ? '<div class="muted">' + esc(it.url) + '</div>' : ''}<p class="row"><button class="danger" data-remove="${esc(it.id)}">Remove</button><button class="danger" data-ban="${esc(it.dev)}">Remove and ban author</button></p></div>`).join('') || '<p class="muted">None live.</p>';
+    $('bans').innerHTML = rep.bans.map((b) => `<div class="card">${esc(b.k)} · until ${esc(when(b.until))} · strike ${esc(b.strikes)} <button data-unban="${esc(b.k)}">Unban</button></div>`).join('') || '<p class="muted">No active bans.</p>';
+    $('log').innerHTML = rep.log.slice(0, 60).map((e) => `<div class="muted">${esc(when(e.ts))} · ${esc(e.what)} ${esc(e.where || '')} ${esc(e.title || e.n || '')} ${e.why ? '· ' + esc(e.why) : ''}</div>`).join('');
+  } catch (e) { alertBox(e.message); }
+}
+function alertBox(msg) { $('when').textContent = msg; }
+$('runRow').innerHTML = SOURCES.map((s) => `<label class="row" style="margin:0;font-weight:600"><input type="checkbox" value="${s}" style="width:auto"> ${s}</label>`).join('') + '<button id="run">Run now</button>';
+document.body.addEventListener('click', async (e) => {
+  const t = e.target;
+  try {
+    if (t.id === 'go') return open();
+    if (t.id === 'refresh') return load();
+    if (t.id === 'logout') { sessionStorage.removeItem('ddkey'); location.reload(); return; }
+    if (t.id === 'saveBanner') { await api('banner', { x: $('banner').value }); return load(); }
+    if (t.id === 'saveKeys') { const a = {}; if ($('tm').value.trim()) a.TICKETMASTER_KEY = $('tm').value.trim(); if ($('sg').value.trim()) a.SEATGEEK_CLIENT_ID = $('sg').value.trim(); await api('keys', a); $('tm').value = ''; $('sg').value = ''; return load(); }
+    if (t.id === 'clearKeys') { await api('keys', { TICKETMASTER_KEY: '', SEATGEEK_CLIENT_ID: '' }); return load(); }
+    if (t.id === 'run') {
+      const names = [...document.querySelectorAll('#runRow input:checked')].map((i) => i.value).slice(0, 3);
+      if (!names.length) return;
+      t.disabled = true; t.textContent = 'Running…';
+      const r = await api('run', { names });
+      t.disabled = false; t.textContent = 'Run now';
+      alertBox('Ran ' + Object.entries(r.report).map(([k, v]) => k + ': ' + (v.err || v.n + ' items')).join(', '));
+      return setTimeout(load, 800);
+    }
+    if (t.dataset.delInbox) { await api('inbox_del', { id: t.dataset.delInbox }); return load(); }
+    if (t.dataset.remove) { await api('remove', { id: t.dataset.remove }); return load(); }
+    if (t.dataset.ban) { const card = t.closest('.card'); const id = card.querySelector('[data-remove]').dataset.remove; await api('remove', { id }); await api('ban', { dev: t.dataset.ban }); return load(); }
+    if (t.dataset.unban) { await api('unban', { k: t.dataset.unban }); return load(); }
+  } catch (err) { alertBox(err.message); }
+});
+$('key').addEventListener('keydown', (e) => { if (e.key === 'Enter') open(); });
+if (key) open();
+</script>
+</body>
+</html>

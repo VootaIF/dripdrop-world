@@ -1,0 +1,65 @@
+[
+ {
+  "id": "1",
+  "uri": "https://m.social/users/a/statuses/1",
+  "url": "https://m.social/@a/1",
+  "created_at": "2026-12-13T02:31:40.000Z",
+  "content": "<p>Night market happening in <a>#Berlin</a> tonight, come thru</p>",
+  "sensitive": false,
+  "spoiler_text": "",
+  "visibility": "public",
+  "in_reply_to_id": null,
+  "account": {
+   "acct": "a@m.social",
+   "discoverable": true,
+   "noindex": false,
+   "bot": false
+  }
+ },
+ {
+  "id": "2",
+  "uri": "https://m.social/users/b/statuses/2",
+  "url": "https://m.social/@b/2",
+  "created_at": "2026-12-13T02:31:40.000Z",
+  "content": "<p>Protest in London today at Parliament Square</p>",
+  "sensitive": false,
+  "spoiler_text": "",
+  "visibility": "public",
+  "in_reply_to_id": null,
+  "account": {
+   "acct": "b@m.social",
+   "discoverable": true,
+   "noindex": true
+  }
+ },
+ {
+  "id": "3",
+  "uri": "https://m.social/users/c/statuses/3",
+  "url": "https://m.social/@c/3",
+  "created_at": "2026-12-13T02:31:40.000Z",
+  "content": "<p>Gig tonight in Glasgow at King Tuts</p>",
+  "sensitive": true,
+  "spoiler_text": "cw",
+  "visibility": "public",
+  "in_reply_to_id": null,
+  "account": {
+   "acct": "c@m.social"
+  }
+ },
+ {
+  "id": "4",
+  "uri": "https://m.social/users/d/statuses/4",
+  "url": "https://m.social/@d/4",
+  "created_at": "2026-12-13T02:21:40.000Z",
+  "content": "<p>Lovely morning walk by the canal in #Amsterdam, swans everywhere</p>",
+  "sensitive": false,
+  "spoiler_text": "",
+  "visibility": "public",
+  "in_reply_to_id": null,
+  "account": {
+   "acct": "d@m.social",
+   "discoverable": true,
+   "bot": false
+  }
+ }
+]

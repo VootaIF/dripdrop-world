@@ -1,12 +1,13 @@
 {
   "name": "dripdrop-world",
-  "version": "0.1.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "Anonymous chat rooms you pick on a 3D globe. Runs on Cloudflare's free plan.",
+  "description": "DRIP DROP: a live globe of what's happening on Earth, with anonymous place chats, strangers to meet, drops and creative spaces.",
   "scripts": {
     "dev": "wrangler dev",
-    "deploy": "wrangler deploy"
+    "deploy": "wrangler deploy",
+    "test": "node --test test/*.test.js"
   },
   "devDependencies": {
     "wrangler": "^4.0.0"
