@@ -126,7 +126,8 @@ export async function runFeeds(env, now, only) {
     if (r.status === 'fulfilled') { items.push(...r.value); report[n] = { at: now, n: r.value.length }; }
     else {
       report[n] = { at: now, err: String((r.reason && r.reason.message) || r.reason).slice(0, 160) };
-      if (SCHEDULE[n]) await h.retrySoon(n, SCHEDULE[n], Math.min(SCHEDULE[n], 5 * M));
+      // try again soon; if the site said "too many requests" (429), give it an hour
+      if (SCHEDULE[n]) await h.retrySoon(n, SCHEDULE[n], /\b429\b/.test(report[n].err) ? Math.min(SCHEDULE[n], 60 * M) : Math.min(SCHEDULE[n], 5 * M));
     }
   }
   if (ctx.iss) await h.setIss(ctx.iss);

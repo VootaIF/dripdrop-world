@@ -251,7 +251,7 @@ export function parseTLE(text) {
 /* ----------------------------------------------------------- the jobs */
 // How often each source runs (the cron fires every minute; a few sources run each time).
 export const SCHEDULE = {
-  usgs: 5 * M, eonet: 30 * M, gdacs: 30 * M, nyc: 60 * M, launches: 2 * H, wikidata: 6 * H, iss: 6 * H, mastodon: 2 * M,
+  usgs: 5 * M, eonet: 30 * M, gdacs: 30 * M, nyc: 60 * M, launches: 3 * H, wikidata: 6 * H, iss: 6 * H, mastodon: 2 * M,
   ticketmaster: 30 * M, seatgeek: 60 * M,
 };
 export const EVENT_QUERIES = ['live music tonight', 'happening now', 'concert tonight', 'show tonight', 'festival today', 'parade today',
@@ -260,7 +260,8 @@ export const EVENT_QUERIES = ['live music tonight', 'happening now', 'concert to
   'snow storm today', 'wildfire smoke', 'earthquake felt', 'watch party tonight', 'meetup tonight', 'free event today', 'this weekend festival',
   'sold out show tonight', 'crowd downtown', 'game tonight', 'christmas market', 'holiday lights tonight', 'tree lighting tonight',
   'drag show tonight', 'karaoke tonight', 'food truck today', 'grand opening today', 'record store', 'gig tonight'];
-export const CITY_WORDS = ['tonight', 'today', 'this weekend', 'downtown', 'happening'];
+export const EVENT_WORDS = ['festival', 'concert', 'downtown', 'live music', 'protest', 'parade', 'fireworks', 'tonight', 'street fair', 'night market',
+  'gig', 'art opening', 'marathon', 'power outage', 'snow', 'earthquake', 'block party', 'farmers market', 'open mic', 'christmas market'];
 export const CITY_ROTATION = ['new-york', 'los-angeles', 'chicago', 'london', 'toronto', 'san-francisco', 'austin', 'seattle', 'portland', 'denver',
   'santa-fe', 'albuquerque', 'boston', 'philadelphia', 'washington-dc', 'atlanta', 'miami', 'new-orleans', 'nashville', 'detroit', 'minneapolis',
   'houston', 'dallas', 'phoenix', 'las-vegas', 'san-diego', 'oakland', 'honolulu', 'pittsburgh', 'baltimore', 'montreal', 'vancouver', 'mexico-city',
@@ -275,12 +276,15 @@ export const MASTO_CITY_TAGS = ['nyc', 'london', 'berlin', 'paris', 'tokyo', 'to
   'philadelphia', 'boston', 'austin', 'denver', 'minneapolis', 'barcelona', 'madrid', 'lisbon', 'rome', 'milan', 'copenhagen', 'stockholm', 'oslo',
   'helsinki', 'zurich', 'prague', 'warsaw', 'cologne', 'leipzig', 'brussels', 'auckland', 'wellington', 'oakland', 'atlanta', 'neworleans'];
 
-/** The searches for this minute: one about events anywhere, one about a city. */
+/** The searches for this minute: two cities by name (the freshest, richest results) and one event word anywhere. */
 export function bskyPlan(minute) {
-  const q1 = EVENT_QUERIES[minute % EVENT_QUERIES.length];
-  const city = byId.get(CITY_ROTATION[minute % CITY_ROTATION.length]);
-  const word = CITY_WORDS[Math.floor(minute / CITY_ROTATION.length) % CITY_WORDS.length];
-  return [{ q: q1 }, city ? { q: city.n + ' ' + word, hint: city.id } : null].filter(Boolean);
+  const out = [];
+  for (const k of [0, 1]) {
+    const city = byId.get(CITY_ROTATION[(minute * 2 + k) % CITY_ROTATION.length]);
+    if (city) out.push({ q: city.n, hint: city.id, limit: 60 });
+  }
+  out.push({ q: EVENT_WORDS[minute % EVENT_WORDS.length], limit: 50 });
+  return out;
 }
 export function mastoPlan(minute, instances) {
   const inst = instances[Math.floor(minute / 2) % instances.length];
@@ -292,8 +296,8 @@ export function mastoPlan(minute, instances) {
 export const fetchers = {
   async bluesky(ctx) {
     const out = [];
-    for (const { q, hint } of bskyPlan(ctx.minute)) {
-      const u = 'https://api.bsky.app/xrpc/app.bsky.feed.searchPosts?sort=latest&limit=50&q=' + encodeURIComponent(q);
+    for (const { q, hint, limit } of bskyPlan(ctx.minute)) {
+      const u = `https://api.bsky.app/xrpc/app.bsky.feed.searchPosts?sort=latest&limit=${limit || 50}&q=` + encodeURIComponent(q);
       out.push(...normBluesky(await getJSON(u), ctx.now, hint));
     }
     return out;
@@ -315,7 +319,12 @@ export const fetchers = {
   wikidata: async (ctx) => normWikidata(await getJSON('https://query.wikidata.org/sparql?format=json&query=' + encodeURIComponent(WIKIDATA_QUERY),
     { headers: { accept: 'application/sparql-results+json' } }, 25000), ctx.now),
   async iss(ctx) {
-    const tle = parseTLE(await getText('https://celestrak.org/NORAD/elements/gp.php?CATNR=25544&FORMAT=TLE', {}, 10000, 4000));
+    let tle = null;
+    try { tle = parseTLE(await getText('https://celestrak.org/NORAD/elements/gp.php?CATNR=25544&FORMAT=TLE', {}, 8000, 4000)); } catch { tle = null; }
+    if (!tle) { // backup source
+      const j = await getJSON('https://api.wheretheiss.at/v1/satellites/25544/tles?format=json', {}, 8000);
+      if (j && j.line1 && j.line2) tle = { name: 'ISS', l1: j.line1, l2: j.line2 };
+    }
     if (tle) ctx.iss = { ...tle, ts: ctx.now };
     return [];
   },

@@ -75,11 +75,12 @@ test('item() rejects bad coordinates and non-https links', () => {
 test('search plan rotates events and cities', () => {
   for (const id of S.CITY_ROTATION) assert.ok(byId.has(id), 'unknown city in rotation: ' + id);
   const a = S.bskyPlan(0), b = S.bskyPlan(1);
-  assert.equal(a.length, 2);
+  assert.equal(a.length, 3);
   assert.notEqual(a[0].q, b[0].q);
-  assert.ok(a[1].hint && a[1].q.includes(' '));
+  assert.ok(a[0].hint && a[1].hint && !a[2].hint, 'two cities with hints, then one event word');
+  assert.equal(a[0].q, byId.get(a[0].hint).n);
   const seen = new Set();
-  for (let m = 0; m < 400; m++) seen.add(S.bskyPlan(m)[1].hint);
+  for (let m = 0; m < 400; m++) { seen.add(S.bskyPlan(m)[0].hint); seen.add(S.bskyPlan(m)[1].hint); }
   assert.ok(seen.size >= 90, 'every city comes up');
   const mp = S.mastoPlan(5, ['a', 'b']);
   assert.ok(['a', 'b'].includes(mp.inst) && typeof mp.tag === 'string');
