@@ -75,7 +75,7 @@ async def main():
         await page.wait_for_timeout(700)
         check('tapping the globe opens a place card', await page.is_visible('#placeSheet.show'))
         name = await page.text_content('#pName')
-        check('place card names the nearest city', name == 'Santa Fe', name)
+        check('place card names the nearest city', name.endswith('Santa Fe'), name)
         tiers = await page.eval_on_selector_all('#pTiers .chip', 'els => els.map(e => e.textContent)')
         check('room tiers from spot to world', len(tiers) == 5 and tiers[0].startswith('Spot') and tiers[-1].startswith('World'), tiers)
         n_items = await page.eval_on_selector_all('#pList .card', 'els => els.length')
@@ -232,7 +232,7 @@ async def main():
         await page.mouse.click(683, 420)
         await page.wait_for_timeout(700)
         await page.screenshot(path=str(SHOTS / '11_desktop.png'))
-        check('desktop place card works', (await page.text_content('#pName')) == 'London')
+        check('desktop place card works', (await page.text_content('#pName')).endswith('London'))
 
         real_errors = [e for e in errors if 'satellite' not in e]
         check('no page errors', not real_errors, real_errors[:5])

@@ -474,7 +474,7 @@ function openPlace(lat, lng, opts = {}) {
   const snap = p && !opts.exact && miles(lat, lng, p.lat, p.lng) < radius;
   const c = snap ? { lat: p.lat, lng: p.lng } : { lat, lng };
   const rooms = roomsAt(c.lat, c.lng);
-  S.sel = { ...c, p: snap || opts.exact ? p : nearest(lat, lng, 120), radius, rooms, title: opts.title };
+  S.sel = { ...c, p: snap || opts.exact ? p : nearest(lat, lng, 120), radius, rooms, title: opts.title, wide: radius > 120 && !opts.exact };
   S.tier = Math.max(0, rooms.findIndex((r) => r.tier === 'City'));
   S.shown = 40;
   renderPlace();
@@ -495,7 +495,7 @@ function placeItems() {
 function renderPlace() {
   const s = S.sel, p = s.p;
   $('pFlag').textContent = p ? flag(p.cc) : '🌊';
-  $('pName').textContent = s.title || (p ? p.n : 'Out here');
+  $('pName').textContent = s.title || (p ? (s.wide ? 'Around ' + p.n : p.n) : 'Out here');
   const list = placeItems();
   let people = 0;
   for (const [lat, lng, n] of S.stats.cells) if (miles(s.lat, s.lng, lat, lng) <= Math.max(s.radius, 40)) people += n;
