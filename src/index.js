@@ -101,7 +101,7 @@ export class Hub extends DurableObject {
   retrySoon(name, every, delay) { return this.core.retrySoon(name, every, delay); }
   setIss(tle) { return this.core.setIss(tle); }
   kick() { return this.core.kick(); }
-  status() { return this.core.status(); }
+  health() { return this.core.status(); }
   admin(op, args) { return this.core.admin(op, args); }
   async adminAllowed(ip) { return this.core.adminGate((await sha256(this.salt + ':' + ip)).slice(0, 20), false); }
   async adminFailed(ip) { return this.core.adminGate((await sha256(this.salt + ':' + ip)).slice(0, 20), true); }
@@ -200,7 +200,8 @@ export default {
         return hub(env).fetch(new Request(req, { headers: h }));
       }
       case '/feed.json': if (ctx && ctx.waitUntil) ctx.waitUntil(kick(env)); return feed(env);
-      case '/status.json': return json(await hub(env).status());
+      case '/status.json':
+        try { return json(await hub(env).health()); } catch (e) { return json({ error: String((e && e.message) || e) }, 500); }
       case '/admin/api': return req.method === 'POST' ? admin(req, env) : new Response('Use POST', { status: 405 });
       case '/ws': return legacySocket(req);
       case '/healthz': return new Response('ok');
