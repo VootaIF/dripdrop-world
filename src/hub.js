@@ -479,7 +479,20 @@ export class HubCore {
     for (const n of pick) this.store.set('run:' + n, String(now));
     return pick;
   }
-  plan(schedule, max) { return { due: this.due(schedule, max), keys: this.keys() }; }
+  plan(schedule, max) { this.store.set('lastrun', String(this.now())); return { due: this.due(schedule, max), keys: this.keys() }; }
+  /** A visitor arrived: true if the feed job hasn't run for a while (cron late or not started yet), so run it now. */
+  kick(staleMs = 70e3) {
+    const now = this.now(), last = Math.max(+(this.store.get('lastrun') || 0), +(this.store.get('lastkick') || 0));
+    if (now - last < staleMs) return false;
+    this.store.set('lastkick', String(now));
+    return true;
+  }
+  /** Public health check: which sources ran when, and how many things are on the globe. No private data. */
+  status() {
+    const bySrc = {};
+    for (const it of this.items.values()) bySrc[it.src] = (bySrc[it.src] || 0) + 1;
+    return { lastRun: +(this.store.get('lastrun') || 0), people: this.stats().people, total: this.items.size, items: bySrc, sources: this.srclog() };
+  }
   /** A source failed: try it again in `delay` instead of waiting a full interval. */
   retrySoon(name, every, delay) { this.store.set('run:' + name, String(this.now() - every + delay)); }
   keys() {

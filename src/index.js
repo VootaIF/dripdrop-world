@@ -4,6 +4,7 @@
 // Routes
 //   /live        WebSocket into the Hub (chat, 1-on-1, drops, live updates)
 //   /feed.json   everything on the globe right now (the page loads this first)
+//   /status.json which feed sources ran when (public, no private data)
 //   /admin/api   POST {key, op, args}: the admin console at /admin uses it
 //   /ws          old DRIP DROP World pages: tells them to refresh
 //   anything else: the app in /public
@@ -99,6 +100,8 @@ export class Hub extends DurableObject {
   plan(schedule, max) { return this.core.plan(schedule, max); }
   retrySoon(name, every, delay) { return this.core.retrySoon(name, every, delay); }
   setIss(tle) { return this.core.setIss(tle); }
+  kick() { return this.core.kick(); }
+  status() { return this.core.status(); }
   admin(op, args) { return this.core.admin(op, args); }
   async adminAllowed(ip) { return this.core.adminGate((await sha256(this.salt + ':' + ip)).slice(0, 20), false); }
   async adminFailed(ip) { return this.core.adminGate((await sha256(this.salt + ':' + ip)).slice(0, 20), true); }
@@ -174,11 +177,17 @@ function legacySocket(req) {
   return new Response(null, { status: 101, webSocket: client });
 }
 
+/** If the every-minute job is late (it can take Cloudflare up to 15 minutes to start a new schedule), a visitor starts it. */
+async function kick(env) {
+  try { if (await hub(env).kick()) await runFeeds(env, Date.now()); } catch (e) { console.log('kick', e && e.message); }
+}
+
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url);
     switch (url.pathname) {
       case '/live': {
+        if (ctx && ctx.waitUntil) ctx.waitUntil(kick(env));
         if (req.headers.get('Upgrade') !== 'websocket') return new Response('Expected a WebSocket', { status: 426 });
         const origin = req.headers.get('Origin');
         if (origin) { try { if (new URL(origin).host !== url.host) return new Response('Forbidden', { status: 403 }); } catch { return new Response('Forbidden', { status: 403 }); } }
@@ -190,7 +199,8 @@ export default {
         h.set('x-cc', /^[A-Z]{2}$/.test(cf.country || '') ? cf.country : '');
         return hub(env).fetch(new Request(req, { headers: h }));
       }
-      case '/feed.json': return feed(env);
+      case '/feed.json': if (ctx && ctx.waitUntil) ctx.waitUntil(kick(env)); return feed(env);
+      case '/status.json': return json(await hub(env).status());
       case '/admin/api': return req.method === 'POST' ? admin(req, env) : new Response('Use POST', { status: 405 });
       case '/ws': return legacySocket(req);
       case '/healthz': return new Response('ok');

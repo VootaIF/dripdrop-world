@@ -195,6 +195,19 @@ test('feed: dedupe, updates, per-place cap, expiry, catch-up on hello', () => {
   assert.equal(w.hub.items.has('usgs:1'), false);
 });
 
+test('a visitor starts the feed job when the schedule is late, but not twice in a row', () => {
+  const w = world();
+  assert.equal(w.hub.kick(), true);
+  assert.equal(w.hub.kick(), false);
+  w.tick(80e3);
+  w.hub.plan({ a: M }, 1); // the cron ran
+  assert.equal(w.hub.kick(), false);
+  w.tick(80e3);
+  assert.equal(w.hub.kick(), true);
+  const st = w.hub.status();
+  assert.ok('lastRun' in st && 'sources' in st && !JSON.stringify(st).includes('dev-'));
+});
+
 test('scheduling: most overdue sources first, retry soon after a failure', () => {
   const w = world();
   const sched = { a: 5 * M, b: 30 * M, c: 60 * M };

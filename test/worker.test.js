@@ -103,6 +103,21 @@ test('admin API: right key works, wrong keys are throttled', async () => {
   assert.equal((await worker.fetch(req('/admin/api'), rt.env, ctx)).status, 405);
 });
 
+test('status page and the visitor kick', async () => {
+  const st = await (await worker.fetch(req('/status.json'), rt.env, ctx)).json();
+  assert.ok(st.total > 10 && st.sources.bluesky);
+  clock = NOW + 3600e3; // an hour with no cron: the next visitor starts the job
+  const before = calls.length;
+  await worker.fetch(req('/feed.json'), rt.env, ctx);
+  await Promise.all(pending.splice(0));
+  assert.ok(calls.length > before, 'feed job ran because the schedule was late');
+  const again = calls.length;
+  await worker.fetch(req('/feed.json'), rt.env, ctx);
+  await Promise.all(pending.splice(0));
+  assert.equal(calls.length, again, 'not twice within a minute');
+  clock = NOW;
+});
+
 test('static files fall through to assets', async () => {
   assert.equal(await (await worker.fetch(req('/terms.html'), rt.env, ctx)).text(), 'asset /terms.html');
 });
