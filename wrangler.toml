@@ -1,0 +1,31 @@
+name = "dripdrop"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+# The globe page (public/index.html) is served as a static asset; /live, /feed.json and /admin/* reach the Worker.
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+# One Durable Object ("world") holds every open globe: chat rooms, 1-on-1 matching, drops and the feed.
+[[durable_objects.bindings]]
+name = "HUB"
+class_name = "Hub"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Hub"]
+
+# The feed job: every 10 minutes (each source has its own rotation inside src/index.js).
+[triggers]
+crons = ["*/10 * * * *"]
+
+[observability]
+enabled = true
+
+[vars]
+TM_COUNTRIES = "US,CA,GB,IE,AU,NZ,MX,DE,ES,NL,FR,BE"
+MASTODON_INSTANCES = "mastodon.social"
+WEBFINDS_MODEL = "claude-haiku-5-5"
+# Secrets (set with `npx wrangler secret put NAME`, all optional except ADMIN_KEY):
+#   TICKETMASTER_KEY, SEATGEEK_CLIENT_ID, BSKY_HANDLE, BSKY_APP_PASSWORD, ANTHROPIC_API_KEY, ADMIN_KEY
