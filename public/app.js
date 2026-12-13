@@ -257,7 +257,7 @@ function tapAt(lat, lng) {
   drawRings();
   if (S.picking) {
     const p = nearest(lat, lng, 150), label = p ? 'Near ' + p.n : `${lat.toFixed(2)}°, ${lng.toFixed(2)}°`;
-    if (S.picking === 'drop') { S.dropAt = { lat, lng, label }; openDrop(true); } else { S.spaceAt = { lat, lng, label }; openSpaceForm(true); }
+    if (S.picking === 'drop') { S.dropAt = { lat, lng, label }; openDrop(true); } else if (S.picking === 'group') { S.gAt = { lat, lng, label }; openGroupForm(S.gEdit, true); } else { S.spaceAt = { lat, lng, label }; openSpaceForm(true); }
     S.picking = null;
     return;
   }
@@ -441,11 +441,11 @@ setInterval(() => tick(false), 4500);
 $('ticker').onclick = () => { const it = S.items.get($('tickText').dataset.id); if (it) { flyTo(it.lat, it.lng, 1.1); openItem(it); } };
 
 /* --------------------------------------------------------- sheets/panels */
-const SHEETS = ['placeSheet', 'itemSheet', 'dropSheet', 'spaceSheet', 'contactSheet'];
+const SHEETS = ['placeSheet', 'itemSheet', 'dropSheet', 'spaceSheet', 'contactSheet', 'gNewSheet', 'gMembersSheet'];
 function showSheet(id) {
   for (const s of SHEETS) if (s !== id && !(id === 'itemSheet' && s === 'placeSheet')) $(s).classList.remove('show');
   $(id).classList.add('show');
-  $(id).style.zIndex = id === 'placeSheet' ? 7 : 8;
+  $(id).style.zIndex = id === 'placeSheet' ? 10 : 11; // above full-screen panels (9), below overlays (20)
   document.body.classList.add('sheet-open');
   idle();
 }
@@ -463,7 +463,7 @@ addEventListener('keydown', (e) => {
   const open = SHEETS.filter((s) => $(s).classList.contains('show'));
   if (!$('actions').hidden) $('actions').hidden = true;
   else if (open.length) closeSheet(open.includes('itemSheet') ? 'itemSheet' : open[open.length - 1]);
-  else for (const p of ['chat', 'meet', 'spaces', 'docs']) if ($(p).classList.contains('show')) { $(p === 'chat' ? 'chBack' : p === 'meet' ? 'mBack' : p === 'spaces' ? 'spBack' : 'docBack').click(); break; }
+  else for (const [p, b] of [['gchat', 'gcBack'], ['chat', 'chBack'], ['meet', 'mBack'], ['groups', 'grBack'], ['spaces', 'spBack'], ['docs', 'docBack']]) if ($(p).classList.contains('show')) { $(b).click(); break; }
 });
 
 /* ---------------------------------------------------------- place card */
@@ -629,10 +629,16 @@ $('chBack').onclick = () => { send({ t: 'leave' }, true); S.room = null; hidePan
 $('chShare').onclick = () => S.room && share('Come chat in ' + S.room.title.replace(/^\S+\s/, ''), linkFor('room=' + encodeURIComponent(S.room.key)));
 $('aCancel').onclick = () => { $('actions').hidden = true; };
 $('aHide').onclick = () => {
-  if (S.menuFor) { S.hidden.add(S.menuFor.from); [...$('chList').children].forEach((li) => li.remove()); send({ t: 'join', key: S.room.key }, true); toast('Hidden. You won’t see them again this visit.'); }
+  const m = S.menuFor;
+  if (m && m.kind === 'g') { S.ghidden.add(m.mid); $('gcList').querySelectorAll(`[data-mid="${m.mid}"]`).forEach((li) => li.remove()); toast('Hidden. You won’t see them again this visit.'); }
+  else if (m) { S.hidden.add(m.from); [...$('chList').children].forEach((li) => li.remove()); send({ t: 'join', key: S.room.key }, true); toast('Hidden. You won’t see them again this visit.'); }
   $('actions').hidden = true;
 };
-$('aReport').onclick = () => { if (S.menuFor) send({ t: 'report', who: S.menuFor.from }); $('actions').hidden = true; };
+$('aReport').onclick = () => {
+  const m = S.menuFor;
+  if (m && m.kind === 'g') send({ t: 'greport', id: m.gid, mid: m.mid }); else if (m) send({ t: 'report', who: m.from });
+  $('actions').hidden = true;
+};
 
 /* ---------------------------------------------------------------- meet */
 function meetUI(state) {
@@ -641,6 +647,7 @@ function meetUI(state) {
   $('mStart').style.display = chatting ? 'none' : 'flex';
   $('mList').hidden = !chatting; $('mForm').hidden = state !== 'paired'; $('mBar').hidden = !chatting; $('mTyping').hidden = state !== 'paired';
   $('mReport').hidden = state !== 'paired';
+  $('mKeep').hidden = state !== 'paired'; $('mKeep').classList.remove('keep-ask'); $('mKeep').textContent = '🤝 Keep in touch';
   $('mModes').hidden = state === 'searching'; $('mCancel').hidden = state !== 'searching';
   $('mStartInner').classList.toggle('searching', state === 'searching');
   $('mHeadline').textContent = state === 'searching' ? 'Looking for someone…' : 'Meet someone new';
@@ -665,6 +672,7 @@ $('mBack').onclick = () => { if (S.meet === 'searching') send({ t: 'unseek' }, t
 $('mLeave').onclick = () => { if (S.meet === 'paired') send({ t: 'next' }, true); meetUI('idle'); };
 $('mNext').onclick = () => { if (S.meet === 'paired') send({ t: 'next' }, true); seek(S.meetMode); };
 $('mReport').onclick = () => { send({ t: 'preport' }); seek(S.meetMode); };
+$('mKeep').onclick = () => { if (send({ t: 'keep' })) { $('mKeep').textContent = '🤝 Sent'; $('mKeep').classList.remove('keep-ask'); } };
 let typeT = 0;
 $('mInput').oninput = () => { if (Date.now() - typeT > 2000) { typeT = Date.now(); send({ t: 'type' }, true); } };
 $('mForm').onsubmit = (e) => {
@@ -781,7 +789,8 @@ const DOCS = {
     <h3>🌍 Watch</h3><ul><li>Every glow is something happening: events, people posting about their city, earthquakes, storms, wildfires, rocket launches and drops from people on DRIP DROP.</li><li>New things ripple in as they happen. The ticker up top shows the latest. Tap it to fly there.</li><li>Day and night move across the globe in real time, and the dot zooming around is the International Space Station.</li></ul>
     <h3>💧 Drop</h3><ul><li>Something going on? Drop it. It glows on the globe for 24 hours and shows for everyone within 100 miles.</li><li>Pick the kind, the time, and tap the spot. Add a link for tickets if there is one.</li></ul>
     <h3>💬 Chat</h3><ul><li>Tap any place to join its chat: that spot, the city, the country, the continent or the whole world. Every event and drop has its own chat too.</li><li>Messages fade after 30 minutes.</li></ul>
-    <h3>👋 Meet</h3><ul><li>Get matched 1-on-1 with someone anywhere, or within 100 miles. Skip anytime.</li></ul>
+    <h3>👋 Meet</h3><ul><li>Get matched 1-on-1 with someone anywhere, or within 100 miles. Skip anytime.</li><li>Hit it off? Both tap 🤝 Keep in touch and you get a friend chat that stays.</li></ul>
+    <h3>👥 Groups</h3><ul><li>Start a group for your crew and send friends the invite link. Group chats keep a week of history.</li><li>Make it open and people nearby can find and join it.</li><li>Friends meet friends: tap “Meet another crew” and your group gets matched with another group in a shared chat for 24 hours.</li></ul>
     <h3>🏠 Spaces</h3><ul><li>Studios, venues, galleries and rehearsal rooms people rent or share. Listing is free during launch.</li></ul>`],
   rules: ['Rules', `
     <ul><li>18+ only.</li><li>No harassment, hate, threats or bullying.</li><li>No sexual content. None.</li><li>No links, socials, emails or phone numbers in chat (drops and spaces get one link field).</li><li>Don't post anyone's private info, home address or photos of them.</li><li>No spam, scams, selling drugs or anything illegal.</li><li>Meet people in public places and tell a friend where you're going.</li></ul>
@@ -815,6 +824,7 @@ function menuDoc() {
   $('docBody').innerHTML = `<div class="menu-list">
     <div class="field" style="margin:0 0 6px"><span>Your name (anonymous)</span><div class="row" style="margin:0"><input class="input grow" id="nameInput" maxlength="24" value="${esc(myName)}" style="flex:1"><button class="btn" id="nameSave">Save</button></div></div>
     <button class="btn" data-m="world">🌍 Whole World chat</button>
+    <button class="btn" data-m="groups">👥 Groups</button>
     <button class="btn" data-m="near">📍 What's near me</button>
     <button class="btn" data-m="how">❓ How DRIP DROP works</button>
     <button class="btn" data-m="sources">📡 Where the live feed comes from</button>
@@ -839,7 +849,7 @@ $('docBody').onclick = (e) => {
   const b = e.target.closest('[data-m]');
   if (!b) return;
   const m = b.dataset.m;
-  if (m === 'world') { hidePanel('docs'); openRoom('w'); } else if (m === 'near') { hidePanel('docs'); $('nearBtn').click(); } else if (m === 'sources') sourcesDoc();
+  if (m === 'world') { hidePanel('docs'); openRoom('w'); } else if (m === 'groups') { hidePanel('docs'); $('groupsBtn').click(); } else if (m === 'near') { hidePanel('docs'); $('nearBtn').click(); } else if (m === 'sources') sourcesDoc();
   else if (m === 'contact') { hidePanel('docs'); openContact(); } else openDoc(m);
 };
 $('livePill').onclick = () => openRoom('w');
@@ -906,6 +916,8 @@ function onMsg(m) {
       setBanner(m.banner);
       if (S.room) send({ t: 'join', key: S.room.key }, true);
       if (S.meet === 'searching') send({ t: 'seek', mode: S.meetMode }, true);
+      if (S.gid) send({ t: 'gopen', id: S.gid }, true);
+      if (S.peekCode) send({ t: 'gpeek', code: S.peekCode }, true);
       if (!S.flew && S.me && S.me.at && !params.get('room') && !params.get('item')) { S.flew = true; setTimeout(() => { if (!S.sel && !S.item) flyTo(S.me.at[0], S.me.at[1] - 25, 2.2, 2400); }, 1800); }
       liveText();
       break;
@@ -945,6 +957,8 @@ function onMsg(m) {
       meetUI('left');
       break;
     case 'arc': S.arcs.push({ a: m.a, b: m.b, until: Date.now() + 9000 }); g('arcsData', S.arcs); break;
+    case 'groups': case 'gupd': case 'gbye': case 'ghist': case 'gmsg': case 'gtype': case 'gnew_ok': case 'gjoin_ok':
+    case 'gpeek': case 'gdisc': case 'gmatch': case 'pkeep': case 'kept': onGroupMsg(m); break;
     case 'ok':
       toast(m.x);
       if (m.id && S.pending) {
@@ -955,7 +969,7 @@ function onMsg(m) {
         setTimeout(() => { const it = S.items.get(m.id); if (it) { flyTo(it.lat, it.lng, 1.2); S.taps.push({ lat: it.lat, lng: it.lng, until: Date.now() + 2500 }); drawRings(); } }, 300);
       }
       break;
-    case 'err': toast(m.x, true); S.pending = null; $('dGo').disabled = false; $('sGo').disabled = false; break;
+    case 'err': toast(m.x, true); S.pending = null; $('dGo').disabled = false; $('sGo').disabled = false; $('gnGo').disabled = false; break;
     case 'banned': {
       S.banned = true; S.live = false; liveText();
       const mins = Math.max(1, Math.round((m.until - Date.now()) / M));
@@ -981,6 +995,286 @@ function setBanner(x) {
 }
 $('bannerX').onclick = () => { store.set('dd.banner', $('bannerText').textContent); $('banner').hidden = true; };
 
+/* ---------------------------------------------------------------- groups */
+const GEMOJI = ['💧', '🌊', '🔥', '🎉', '🎵', '🎨', '⚽', '🏀', '🎮', '🍕', '🌮', '🍻', '☕', '📚', '🌲', '🏄', '🛹', '🎤', '🎬', '💃', '🧘', '🚴', '🐾', '✨', '🌙', '🌵'];
+const gread = (() => { try { return JSON.parse(store.get('dd.gread') || '{}'); } catch { return {}; } })();
+const saveRead = () => store.set('dd.gread', JSON.stringify(gread));
+Object.assign(S, { groups: new Map(), gid: null, gtab: 'mine', gmine: {}, gmembers: [], ghidden: new Set(), gEdit: null, gnEmoji: '💧', gnOpen: false, gAt: null, peekCode: null, gdisc: [], pendingOpen: null });
+const unread = (gs) => !!(gs.last && gs.last.ts > (gread[gs.id] || 0) && gs.id !== S.gid);
+function gBadge() {
+  let n = 0;
+  for (const gs of S.groups.values()) if (unread(gs)) n++;
+  $('gBadge').hidden = !n; $('gBadge').textContent = n > 9 ? '9+' : String(n);
+}
+function hoursLeft(t) { const h = Math.max(0, (t - Date.now()) / H); return h >= 1 ? Math.round(h) + 'h' : Math.max(1, Math.round(h * 60)) + 'm'; }
+function gsSub(gs) {
+  const bits = [`${gs.n} member${gs.n === 1 ? '' : 's'}`];
+  if (gs.online) bits.push(`${gs.online} online`);
+  if (gs.kind === 'mix') bits.push('Crew mixer · ends in ' + hoursLeft(gs.exp));
+  else if (gs.kind === 'dm') bits.push('Friends');
+  else bits.push(gs.open ? 'Open · ' + gs.place : 'Invite only');
+  return bits.join(' · ');
+}
+function setGroups(list) {
+  S.groups = new Map((list || []).map((x) => [x.id, x]));
+  gBadge();
+  if ($('groups').classList.contains('show')) renderGroups();
+  if (S.gid && !S.groups.has(S.gid)) closeGroup();
+  if (S.pendingOpen && S.groups.has(S.pendingOpen)) { const id = S.pendingOpen; S.pendingOpen = null; openGroup(id); }
+}
+function groupCard(gs) {
+  const li = document.createElement('li'), b = document.createElement('button');
+  b.className = 'card';
+  const last = gs.last ? (gs.last.n ? gs.last.n + ': ' : '') + gs.last.x : 'No messages yet';
+  b.innerHTML = `<span class="k">${esc(gs.emoji)}</span><span style="min-width:0;flex:1"><span class="t">${esc(gs.name)}</span>`
+    + `<span class="m">${gs.online ? '<span class="on-dot"></span>' : ''}<span>${esc(gsSub(gs))}</span></span><span class="m" style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(last)}</span></span>`
+    + (unread(gs) ? '<span class="unread">new</span>' : '');
+  b.onclick = () => openGroup(gs.id);
+  li.append(b);
+  return li;
+}
+function discCard(d) {
+  const li = document.createElement('li'), b = document.createElement('button');
+  b.className = 'card';
+  const bits = [`${d.n} member${d.n === 1 ? '' : 's'}`, d.online ? `${d.online} online` : '', d.place, d.dist != null && d.dist < 5000 ? nf.format(d.dist) + ' mi' : ''].filter(Boolean);
+  b.innerHTML = `<span class="k">${esc(d.emoji)}</span><span style="min-width:0;flex:1"><span class="t">${esc(d.name)}</span><span class="m">${esc(bits.join(' · '))}</span></span>`
+    + `<span class="tag ${d.member ? 'drop' : ''}" style="align-self:center">${d.member ? 'Joined' : d.full ? 'Full' : 'Join'}</span>`;
+  b.onclick = () => { if (d.member) openGroup(d.id); else if (!d.full && send({ t: 'gjoin', id: d.id })) S.pendingOpen = d.id; };
+  li.append(b);
+  return li;
+}
+function renderGroups() {
+  document.querySelectorAll('[data-gtab]').forEach((b) => b.classList.toggle('on', b.dataset.gtab === S.gtab));
+  const ul = $('grList');
+  if (S.gtab === 'mine') {
+    const list = [...S.groups.values()];
+    $('grTip').hidden = list.length > 2;
+    ul.replaceChildren(...(list.length ? list.map(groupCard) : [Object.assign(document.createElement('li'), { className: 'empty', innerHTML: 'No groups yet.<br>Start one for your friends, or find one near you.' })]));
+  } else {
+    $('grTip').hidden = true;
+    ul.replaceChildren(...(S.gdisc.length ? S.gdisc.map(discCard) : [Object.assign(document.createElement('li'), { className: 'empty', innerHTML: 'No open groups yet.<br>Start one and make it open so people nearby can join.' })]));
+  }
+}
+document.querySelectorAll('[data-gtab]').forEach((b) => { b.onclick = () => { S.gtab = b.dataset.gtab; if (S.gtab === 'find') send({ t: 'gdisc', at: S.me && S.me.at }, true); renderGroups(); }; });
+$('groupsBtn').onclick = () => { closeSheet('placeSheet'); S.gtab = 'mine'; renderGroups(); showPanel('groups'); send({ t: 'glist' }, true); };
+$('grBack').onclick = () => hidePanel('groups');
+$('grNew').onclick = () => openGroupForm(null);
+
+function openGroup(id) {
+  const gs = S.groups.get(id);
+  if (!gs) return;
+  S.gid = id; gread[id] = Date.now(); saveRead(); gBadge();
+  $('gcName').textContent = gs.emoji + ' ' + gs.name;
+  $('gcSub').textContent = gsSub(gs);
+  $('gcList').innerHTML = ''; $('gcTyping').textContent = '';
+  $('gcLooking').hidden = !gs.looking;
+  $('gcInvite').hidden = !gs.code;
+  showPanel('gchat');
+  send({ t: 'gopen', id }, true);
+}
+function closeGroup() { S.gid = null; hidePanel('gchat'); closeSheet('gMembersSheet'); $('gMenu').hidden = true; if ($('groups').classList.contains('show')) renderGroups(); }
+function gLine(m) {
+  const li = document.createElement('li');
+  if (m.sys) { li.className = 'sys'; li.textContent = m.x; return li; }
+  if (S.ghidden.has(m.mid)) return null;
+  const mineMsg = m.mid === S.gmine[m.gid];
+  li.className = 'msg' + (mineMsg ? ' mine' : '');
+  li.dataset.mid = m.mid;
+  const t = new Date(m.ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  li.innerHTML = `<div class="meta"><span>${esc(mineMsg ? 'You' : m.n)}</span><span>${t}</span>${mineMsg ? '' : '<button class="dots" aria-label="More">⋯</button>'}</div><div class="bubble"></div>`;
+  li.querySelector('.bubble').textContent = m.x;
+  const dots = li.querySelector('.dots');
+  if (dots) dots.onclick = () => { S.menuFor = { kind: 'g', gid: m.gid, mid: m.mid, n: m.n }; $('aTitle').textContent = m.n; $('actions').hidden = false; };
+  return li;
+}
+function gHeader(gs) {
+  if (!gs || gs.id !== S.gid) return;
+  $('gcName').textContent = gs.emoji + ' ' + gs.name;
+  $('gcSub').textContent = gsSub(gs);
+  $('gcLooking').hidden = !gs.looking;
+  $('gcInvite').hidden = !gs.code;
+}
+function onGroupMsg(m) {
+  switch (m.t) {
+    case 'groups': setGroups(m.list); break;
+    case 'gupd': S.groups.set(m.group.id, m.group); gHeader(m.group); gBadge(); if ($('groups').classList.contains('show')) renderGroups(); break;
+    case 'gbye': {
+      const gs = S.groups.get(m.id);
+      S.groups.delete(m.id);
+      const name = gs ? gs.name : 'The group';
+      if (m.why === 'removed') toast(`You were removed from ${name}.`, true);
+      else if (m.why === 'deleted') toast(`${name} was deleted.`);
+      else if (m.why === 'expired') toast(`The ${name} mixer ended.`);
+      else if (m.why && m.why !== 'left' && m.why !== 'empty') toast(`${name}: ${m.why}`);
+      if (S.gid === m.id) closeGroup();
+      gBadge();
+      if ($('groups').classList.contains('show')) renderGroups();
+      break;
+    }
+    case 'ghist': {
+      if (m.id !== S.gid) return;
+      const me = m.members.find((x) => x.me);
+      S.gmine[m.id] = me ? me.mid : null;
+      S.gmembers = m.members;
+      S.groups.set(m.id, m.group); gHeader(m.group);
+      const box = $('gcList');
+      box.innerHTML = '';
+      for (const msg of m.msgs) { const li = gLine(msg); if (li) box.append(li); }
+      box.scrollTop = 1e9;
+      if ($('gMembersSheet').classList.contains('show')) renderMembers();
+      break;
+    }
+    case 'gmsg': {
+      const gs = S.groups.get(m.id);
+      if (gs) gs.last = { n: m.m.sys ? '' : m.m.n, x: m.m.x, ts: m.m.ts };
+      const viewing = m.id === S.gid && $('gchat').classList.contains('show');
+      if (viewing) {
+        const li = gLine(m.m);
+        if (li) { $('gcList').append(li); $('gcList').scrollTop = 1e9; }
+        $('gcTyping').textContent = '';
+        gread[m.id] = m.m.ts; saveRead();
+      } else if (gs && !m.m.sys && m.m.mid !== S.gmine[m.id]) toast(`${gs.emoji} ${gs.name}: ${m.m.n}: ${m.m.x}`.slice(0, 90));
+      gBadge();
+      if ($('groups').classList.contains('show')) renderGroups();
+      break;
+    }
+    case 'gtype': if (m.id === S.gid) { $('gcTyping').textContent = `${m.n} is typing…`; clearTimeout(typingT); typingT = setTimeout(() => { $('gcTyping').textContent = ''; }, 2500); } break;
+    case 'gnew_ok': closeSheet('gNewSheet'); $('gnGo').disabled = false; S.pendingOpen = m.id; if (S.groups.has(m.id)) setGroups([...S.groups.values()]); break;
+    case 'gjoin_ok': $('gJoinBox').hidden = true; S.peekCode = null; S.pendingOpen = m.id; if (S.groups.has(m.id)) setGroups([...S.groups.values()]); history.replaceState(null, '', location.pathname); break;
+    case 'gpeek': {
+      const d = m.group;
+      if (d.member) { S.peekCode = null; history.replaceState(null, '', location.pathname); S.pendingOpen = null; if (S.groups.has(d.id)) openGroup(d.id); else { send({ t: 'gjoin', code: m.code }, true); } break; }
+      $('gjEmoji').textContent = d.emoji; $('gjName').textContent = d.name;
+      $('gjSub').textContent = [`${d.n} member${d.n === 1 ? '' : 's'}`, d.online ? `${d.online} online now` : '', d.place].filter(Boolean).join(' · ') + (d.full ? ' · this group is full' : '');
+      $('gjYes').disabled = !!d.full;
+      $('gjYes').onclick = () => send({ t: 'gjoin', code: m.code });
+      $('gJoinBox').hidden = false;
+      break;
+    }
+    case 'gdisc': S.gdisc = m.list || []; if ($('groups').classList.contains('show') && S.gtab === 'find') renderGroups(); break;
+    case 'gmatch':
+      toast(`🤝 Your crew matched! ${m.name}`);
+      if (navigator.vibrate) navigator.vibrate([30, 60, 30]);
+      if ($('gchat').classList.contains('show')) { if (S.groups.has(m.id)) openGroup(m.id); else S.pendingOpen = m.id; }
+      break;
+    case 'pkeep': toast(`${m.n} wants to keep in touch. Tap 🤝 to be friends.`); $('mKeep').classList.add('keep-ask'); break;
+    case 'kept': sysLine('mList', `You and ${m.n} are friends now 🤝 Your chat is in Groups, and it stays after this ends.`); toast('Friends! Find your chat in 👥 Groups.'); $('mKeep').textContent = '🤝 Friends'; break;
+    default:
+  }
+}
+$('gjNo').onclick = () => { $('gJoinBox').hidden = true; S.peekCode = null; history.replaceState(null, '', location.pathname); };
+$('gcBack').onclick = closeGroup;
+$('gcStop').onclick = () => S.gid && send({ t: 'gunmeet', id: S.gid });
+$('gcInvite').onclick = () => { const gs = S.groups.get(S.gid); if (gs && gs.code) share(`Join ${gs.name} on DRIP DROP`, linkFor('g=' + gs.code)); };
+$('gcTitleBox').onclick = () => openMembers();
+let gtypeT = 0;
+$('gcInput').oninput = () => { if (S.gid && Date.now() - gtypeT > 2000) { gtypeT = Date.now(); send({ t: 'gtype', id: S.gid }, true); } };
+$('gcForm').onsubmit = (e) => {
+  e.preventDefault();
+  const x = $('gcInput').value.trim();
+  if (!x || !S.gid) return;
+  const why = checkText(x);
+  if (why) return toast(why, true);
+  if (send({ t: 'gsay', id: S.gid, x })) $('gcInput').value = '';
+};
+function openMembers() {
+  const gs = S.groups.get(S.gid);
+  if (!gs) return;
+  $('gmTitle').textContent = gs.emoji + ' ' + gs.name;
+  $('gmSub').textContent = gsSub(gs);
+  renderMembers();
+  showSheet('gMembersSheet');
+  send({ t: 'gopen', id: S.gid }, true); // fresh list of who's online
+}
+function renderMembers() {
+  const gs = S.groups.get(S.gid);
+  if (!gs) return;
+  $('gmList').replaceChildren(...S.gmembers.slice().sort((a, b) => (b.online - a.online) || a.n.localeCompare(b.n)).map((mb) => {
+    const row = document.createElement('div');
+    row.className = 'member';
+    row.innerHTML = `<span class="${mb.online ? 'on-dot' : 'off-dot'}"></span><b>${esc(mb.n)}${mb.me ? ' (you)' : ''}${mb.owner ? ' 👑' : ''}</b>`
+      + (!mb.me && gs.owner ? '<button class="btn small danger" data-kick>Remove</button>' : '') + (!mb.me ? '<button class="btn small ghost" data-rep>Report</button>' : '');
+    const k = row.querySelector('[data-kick]'), r = row.querySelector('[data-rep]');
+    if (k) k.onclick = () => { send({ t: 'gkick', id: S.gid, mid: mb.mid }); S.gmembers = S.gmembers.filter((x) => x.mid !== mb.mid); renderMembers(); };
+    if (r) r.onclick = () => { send({ t: 'greport', id: S.gid, mid: mb.mid }); r.disabled = true; };
+    return row;
+  }));
+}
+$('gcMenuBtn').onclick = () => {
+  const gs = S.groups.get(S.gid);
+  if (!gs) return;
+  const b = (a, label, cls = '') => `<button class="btn wide ${cls}" data-gm="${a}">${label}</button>`;
+  const items = [`<div class="sub" style="text-align:center">${esc(gs.emoji + ' ' + gs.name)}</div>`];
+  if (gs.code) items.push(b('invite', '➕ Invite friends'));
+  items.push(b('members', `👥 Members (${gs.n})`));
+  if (gs.kind !== 'mix') items.push(gs.looking ? b('unmeet', '✋ Stop looking for a crew') : b('meet', '🤝 Meet another crew: anywhere') + b('meetnear', '📍 Meet a crew within 100 miles'));
+  if (gs.owner) items.push(b('edit', '✏️ Rename or change icon'), b('open', gs.open ? '🔒 Make it invite-only' : '🌍 Make it open to people nearby'), b('reset', '🔄 Reset invite link'));
+  items.push(b('leave', '🚪 Leave group', 'danger'));
+  if (gs.owner) items.push(b('del', '🗑 Delete group', 'danger'));
+  items.push(b('cancel', 'Cancel', 'ghost'));
+  $('gMenuCard').innerHTML = items.join('');
+  $('gMenu').hidden = false;
+};
+$('gMenu').onclick = (e) => {
+  const t = e.target.closest('[data-gm]');
+  if (!t && e.target !== $('gMenu')) return;
+  $('gMenu').hidden = true;
+  if (!t) return;
+  const gs = S.groups.get(S.gid);
+  if (!gs) return;
+  switch (t.dataset.gm) {
+    case 'invite': $('gcInvite').click(); break;
+    case 'members': openMembers(); break;
+    case 'meet': send({ t: 'gmeet', id: gs.id, mode: 'any' }); break;
+    case 'meetnear': send({ t: 'gmeet', id: gs.id, mode: 'near' }); break;
+    case 'unmeet': send({ t: 'gunmeet', id: gs.id }); break;
+    case 'edit': openGroupForm(gs.id); break;
+    case 'open': if (gs.open) send({ t: 'gedit', id: gs.id, open: false }); else openGroupForm(gs.id, false, true); break;
+    case 'reset': send({ t: 'greset', id: gs.id }); toast('New invite link made. Old links no longer work.'); break;
+    case 'leave': send({ t: 'gleave', id: gs.id }); break;
+    case 'del': send({ t: 'gdel', id: gs.id }); break;
+    default:
+  }
+};
+function openGroupForm(editId, keepWhere, makeOpen) {
+  const gs = editId ? S.groups.get(editId) : null;
+  S.gEdit = gs ? gs.id : null;
+  if (!keepWhere) {
+    S.gAt = null;
+    $('gnName').value = gs ? gs.name : '';
+    S.gnEmoji = gs ? gs.emoji : '💧';
+    S.gnOpen = gs ? (makeOpen ? true : gs.open) : false;
+  }
+  $('gnTitle').textContent = gs ? 'Edit group' : 'Start a group';
+  $('gnSub').textContent = gs ? gs.name : 'For your crew, your friends, or anyone nearby';
+  $('gnGo').textContent = gs ? 'Save' : 'Start group';
+  $('gnEmojiBig').textContent = S.gnEmoji;
+  $('gnEmojis').replaceChildren(...GEMOJI.map((em) => {
+    const btn = document.createElement('button');
+    btn.type = 'button'; btn.textContent = em; btn.className = em === S.gnEmoji ? 'on' : '';
+    btn.onclick = () => { S.gnEmoji = em; $('gnEmojiBig').textContent = em; $('gnEmojis').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === btn)); };
+    return btn;
+  }));
+  chipRow($('gnType'), [['private', '🔒 Invite only (friends)'], ['open', '🌍 Open: people nearby can join']], S.gnOpen ? 'open' : 'private', (v) => { S.gnOpen = v === 'open'; $('gnWhereRow').hidden = !S.gnOpen; });
+  $('gnWhereRow').hidden = !S.gnOpen;
+  $('gnWhere').textContent = S.gAt ? '📍 ' + S.gAt.label : gs && gs.place ? '📍 ' + gs.place : whereLabel(null);
+  hidePanel('groups');
+  showSheet('gNewSheet');
+}
+$('gnMove').onclick = () => { S.picking = 'group'; closeSheet('gNewSheet'); toast('Tap the globe where your group meets'); };
+$('gnGo').onclick = () => {
+  const name = $('gnName').value.trim();
+  if (name.length < 2) return toast('Give your group a name.', true);
+  const why = checkText(name);
+  if (why) return toast(why, true);
+  if (S.gnOpen && !S.gAt && !(S.me && S.me.at) && !(S.gEdit && S.groups.get(S.gEdit).place)) { S.picking = 'group'; closeSheet('gNewSheet'); return toast('Tap the globe where your group meets'); }
+  const at = S.gAt ? [S.gAt.lat, S.gAt.lng] : null;
+  if (S.gEdit) {
+    if (send({ t: 'gedit', id: S.gEdit, name, emoji: S.gnEmoji, open: S.gnOpen, at })) closeSheet('gNewSheet');
+  } else if (send({ t: 'gnew', name, emoji: S.gnEmoji, open: S.gnOpen, at })) $('gnGo').disabled = true;
+  setTimeout(() => { $('gnGo').disabled = false; }, 2500);
+};
+
 /* ---------------------------------------------------------------- deep links */
 function deepLinkItem() {
   const id = params.get('item');
@@ -991,6 +1285,8 @@ function deepLinkItem() {
   setTimeout(() => { flyTo(it.lat, it.lng, 1.1); openItem(it); }, 1200);
 }
 function afterGate() {
+  const code = (params.get('g') || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 20);
+  if (code) { S.peekCode = code; send({ t: 'gpeek', code }, true); }
   const room = legacyRoom(params.get('room'));
   if (room) setTimeout(() => openRoom(room), 400);
   const at = (params.get('at') || '').split(',').map(Number);
@@ -1011,4 +1307,4 @@ gate();
 loadFeed();
 connect();
 setInterval(() => { if (!DEMO && document.visibilityState === 'visible') fetch('/feed.json', { cache: 'no-store' }).then((r) => r.json()).then((j) => addItems(j.items, false)).catch(() => {}); }, 15 * M);
-window.__dd = { S, onMsg, openPlace, openItem, tapAt, draw, sunAt, get globe() { return globe; }, get sun() { return sunUniform; } }; // handy for tests and debugging
+window.__dd = { S, onMsg, openPlace, openItem, openGroup, tapAt, draw, sunAt, get globe() { return globe; }, get sun() { return sunUniform; } }; // handy for tests and debugging

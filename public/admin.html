@@ -43,6 +43,9 @@
   <h2>Drops and spaces</h2>
   <div id="items"></div>
 
+  <h2>Groups</h2>
+  <div id="groups"></div>
+
   <h2>Reports and bans</h2>
   <div id="bans"></div>
   <div id="log"></div>
@@ -80,17 +83,18 @@ async function open() {
 }
 async function load() {
   try {
-    const [st, inbox, items, rep] = await Promise.all([api('stats'), api('inbox'), api('user_items'), api('reports')]);
+    const [st, inbox, items, rep, grp] = await Promise.all([api('stats'), api('inbox'), api('user_items'), api('reports'), api('groups')]);
     $('when').textContent = 'Updated ' + new Date().toLocaleTimeString();
     const cell = (n, l) => `<div class="stat"><b>${esc(n)}</b>${esc(l)}</div>`;
     $('stats').innerHTML = cell(st.people, 'people online') + cell(st.searching, 'looking to meet') + cell(st.total, 'things on the globe')
-      + cell(st.inbox, 'inbox messages') + cell(st.bans, 'active bans') + Object.entries(st.items).sort((a, b) => b[1] - a[1]).map(([k, n]) => cell(n, k)).join('');
+      + cell(st.inbox, 'inbox messages') + cell(st.bans, 'active bans') + cell(st.groups || 0, 'groups') + Object.entries(st.items).sort((a, b) => b[1] - a[1]).map(([k, n]) => cell(n, k)).join('');
     $('sources').innerHTML = Object.entries(st.sources).sort().map(([k, v]) => `<div class="card"><b>${esc(k)}</b> · ${esc(when(v.at))} · ${v.err ? '<span style="color:#ff9b9b">' + esc(v.err) + '</span>' : esc(v.n) + ' items'}</div>`).join('') || '<p class="muted">No runs yet. The first runs start within a minute of deploying.</p>';
     $('banner').value = st.banner || '';
     $('tmSet').textContent = st.keys.TICKETMASTER_KEY ? '(set)' : '(not set)';
     $('sgSet').textContent = st.keys.SEATGEEK_CLIENT_ID ? '(set)' : '(not set)';
     $('inbox').innerHTML = inbox.rows.map((r) => `<div class="card"><div class="muted">${esc(when(r.ts))} · ${esc(r.kind)} · ${esc(r.n || '')} ${r.city ? '· ' + esc(r.city) : ''} ${r.email ? '· <a href="mailto:' + esc(r.email) + '">' + esc(r.email) + '</a>' : ''}</div><p style="white-space:pre-wrap;margin:6px 0">${esc(r.x)}</p>${r.about ? '<div class="muted">About: ' + esc(r.about) + '</div>' : ''}<button data-del-inbox="${esc(r.id)}">Delete</button></div>`).join('') || '<p class="muted">Empty.</p>';
     $('items').innerHTML = items.items.map((it) => `<div class="card"><b>${esc(it.title)}</b><div class="muted">${esc(it.src)} · ${esc(it.kind)} · ${esc(it.place)} · ${esc(when(it.ts))} · by ${esc(it.who)} · ${esc(it.reports)} reports</div>${it.url ? '<div class="muted">' + esc(it.url) + '</div>' : ''}<p class="row"><button class="danger" data-remove="${esc(it.id)}">Remove</button><button class="danger" data-ban="${esc(it.dev)}">Remove and ban author</button></p></div>`).join('') || '<p class="muted">None live.</p>';
+    $('groups').innerHTML = grp.groups.map((g) => `<div class="card"><b>${esc(g.emoji)} ${esc(g.name)}</b><div class="muted">${esc(g.kind)} · ${g.open ? 'open · ' + esc(g.place) : 'invite only'} · ${esc(g.n)} members · ${esc(g.online)} online · ${esc(g.msgs)} messages · last active ${esc(when(g.last))}</div><p class="row"><button class="danger" data-gdel="${esc(g.id)}">Delete group</button></p></div>`).join('') || '<p class="muted">No groups yet.</p>';
     $('bans').innerHTML = rep.bans.map((b) => `<div class="card">${esc(b.k)} · until ${esc(when(b.until))} · strike ${esc(b.strikes)} <button data-unban="${esc(b.k)}">Unban</button></div>`).join('') || '<p class="muted">No active bans.</p>';
     $('log').innerHTML = rep.log.slice(0, 60).map((e) => `<div class="muted">${esc(when(e.ts))} · ${esc(e.what)} ${esc(e.where || '')} ${esc(e.title || e.n || '')} ${e.why ? '· ' + esc(e.why) : ''}</div>`).join('');
   } catch (e) { alertBox(e.message); }
@@ -119,6 +123,7 @@ document.body.addEventListener('click', async (e) => {
     if (t.dataset.remove) { await api('remove', { id: t.dataset.remove }); return load(); }
     if (t.dataset.ban) { const card = t.closest('.card'); const id = card.querySelector('[data-remove]').dataset.remove; await api('remove', { id }); await api('ban', { dev: t.dataset.ban }); return load(); }
     if (t.dataset.unban) { await api('unban', { k: t.dataset.unban }); return load(); }
+    if (t.dataset.gdel) { await api('gdel', { id: t.dataset.gdel }); return load(); }
   } catch (err) { alertBox(err.message); }
 });
 $('key').addEventListener('keydown', (e) => { if (e.key === 'Enter') open(); });

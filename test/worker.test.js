@@ -122,10 +122,36 @@ test('static files fall through to assets', async () => {
   assert.equal(await (await worker.fetch(req('/terms.html'), rt.env, ctx)).text(), 'asset /terms.html');
 });
 
+async function socket(dev, ip, n) {
+  const r = req('/live', { headers: { Upgrade: 'websocket', 'CF-Connecting-IP': ip } });
+  const res = await worker.fetch(r, rt.env, ctx);
+  const ws = res.webSocket, got = [];
+  ws.addEventListener('message', (e) => got.push(JSON.parse(e.data)));
+  ws.send(JSON.stringify({ t: 'hi', dev, n }));
+  return { ws, got, send: (o) => ws.send(JSON.stringify(o)), last: (t) => [...got].reverse().find((m) => m.t === t) };
+}
+let groupId = '';
+test('groups work through the real Worker and SQLite', async () => {
+  const a = await socket('g-ana', '198.51.100.20', 'Ana'), b = await socket('g-ben', '198.51.100.21', 'Ben');
+  a.send({ t: 'gnew', name: 'Plaza Crew', emoji: '🎨' });
+  groupId = a.last('gnew_ok').id;
+  const code = a.last('groups').list[0].code;
+  b.send({ t: 'gjoin', code });
+  b.send({ t: 'gsay', id: groupId, x: 'see you at the plaza' });
+  assert.equal(a.last('gmsg').m.x, 'see you at the plaza');
+  a.ws.close(); b.ws.close();
+});
+
 test('the world survives a restart (deploys restart the Hub)', async () => {
   rt.restart();
   W.default; // same worker module, fresh Hub instance on the same database
   const feed = JSON.parse(await rt.env.HUB.get(rt.env.HUB.idFromName('earth')).feed());
   assert.ok(feed.items.some((i) => i.title === 'Samba in the square tonight'));
   assert.ok(feed.items.length > 10);
+  const back = await socket('g-ana', '198.51.100.20', 'Ana');
+  const g = back.last('groups').list.find((x) => x.id === groupId);
+  assert.ok(g && g.n === 2, 'the group and its members are still there');
+  back.send({ t: 'gopen', id: groupId });
+  assert.ok(back.last('ghist').msgs.some((m) => m.x === 'see you at the plaza'), 'and its messages');
+  back.ws.close();
 });

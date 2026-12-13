@@ -78,14 +78,38 @@ export function demoSocket() {
     return b;
   };
   const lena = bot('Breezy Koi 23', [35.08, -106.65], 'Albuquerque');
-  bot('Neon Heron 71', [51.5, -0.1], 'London');
-  bot('Lunar Seal 18', [35.68, 139.69], 'Tokyo');
+  const heron = bot('Neon Heron 71', [51.5, -0.1], 'London');
+  const seal = bot('Lunar Seal 18', [35.68, 139.69], 'Tokyo');
   hub.message(lena.id, { t: 'join', key: 'w' });
   hub.message(lena.id, { t: 'say', x: 'hello from Albuquerque 👋' });
+  // sample groups: one open group to find, one private group with a fixed invite link (?demo&g=sample1234)
+  hub.message(seal.id, { t: 'gnew', name: 'Santa Fe Sketchers', emoji: '🎨', open: true, at: [35.68, -105.95] });
+  hub.message(heron.id, { t: 'gnew', name: 'Canyon Crew', emoji: '🌵' });
+  const canyon = [...hub.groups.values()].find((g) => g.name === 'Canyon Crew');
+  hub.byCode.delete(canyon.code); canyon.code = 'sample1234'; hub.byCode.set(canyon.code, canyon.id);
+  hub.message(heron.id, { t: 'gsay', id: canyon.id, x: 'who’s up for tacos later?' });
+  const later = (ms, fn) => setTimeout(fn, ms);
   ws.send = (raw) => {
     const d = JSON.parse(raw);
     hub.message(id, d);
-    if (d.t === 'seek') setTimeout(() => { hub.message(lena.id, { t: 'seek', mode: 'any' }); setTimeout(() => hub.message(lena.id, { t: 'psay', x: 'hey! I’m a sample stranger in preview mode 🙂' }), 1200); }, 1500);
+    const me = hub.clients.get(id);
+    if (d.t === 'seek') later(1500, () => { hub.message(lena.id, { t: 'seek', mode: 'any' }); later(1200, () => hub.message(lena.id, { t: 'psay', x: 'hey! I’m a sample stranger in preview mode 🙂' })); });
+    if (d.t === 'keep') later(900, () => hub.message(lena.id, { t: 'keep' }));
+    if (d.t === 'gnew') later(1500, () => {
+      // a sample friend opens your invite link
+      const mine = [...(hub.devGroups.get(me.dev) || [])].map((g) => hub.groups.get(g)).filter((g) => g && g.kind === 'crew').sort((a, b) => b.created - a.created)[0];
+      if (!mine) return;
+      hub.message(lena.id, { t: 'gjoin', code: mine.code });
+      later(900, () => hub.message(lena.id, { t: 'gsay', id: mine.id, x: 'yo! I’m in 🙌' }));
+    });
+    if (d.t === 'gmeet') later(1200, () => {
+      // a sample crew is looking too
+      let owls = [...hub.groups.values()].find((g) => g.name === 'Night Owls' && g.kind === 'crew');
+      if (!owls) { hub.message(heron.id, { t: 'gnew', name: 'Night Owls', emoji: '🌙' }); owls = [...hub.groups.values()].find((g) => g.name === 'Night Owls'); }
+      hub.message(heron.id, { t: 'gmeet', id: owls.id, mode: 'any' });
+      const mix = [...hub.groups.values()].find((g) => g.kind === 'mix');
+      if (mix) later(1000, () => hub.message(heron.id, { t: 'gsay', id: mix.id, x: 'hey crew! we’re in London, where are you all?' }));
+    });
   };
   ws.close = () => {};
   setTimeout(() => { ws.readyState = 1; ws.onopen && ws.onopen(); }, 50);

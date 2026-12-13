@@ -5,6 +5,8 @@
 A live 3D Earth showing what's happening right now: events, people posting about their city, earthquakes,
 storms, wildfires, rocket launches and the space station. Drop what's going on near you, chat in any place
 (spot, city, country, continent, world, or a single event), meet a stranger 1-on-1, and find creative spaces.
+Group chats for friends: invite with a link, make a group open to people nearby, and tap "Meet another crew" to
+match two groups in a shared 24-hour chat. After a 1-on-1, both can tap "Keep in touch" for a lasting friend chat.
 Free, anonymous, no sign-up. Runs on Cloudflare's free plan.
 
 ## How updates go live
@@ -26,6 +28,7 @@ public/admin.html     admin console at /admin
 public/terms.html, privacy.html   legal pages
 src/index.js          the Worker: routes, the every-minute feed job, the Durable Object
 src/hub.js            the live world: rooms, 1-on-1, drops, spaces, reports, bans, admin
+src/groups.js         group chats, invite links, open groups, crew-meets-crew mixers, keep in touch
 src/sources.js        the live feed sources
 test/                 tests (see below)
 ```

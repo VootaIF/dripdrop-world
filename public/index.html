@@ -74,7 +74,8 @@
 
   /* ---------- dock ---------- */
   .dock { position: fixed; z-index: 5; left: 50%; transform: translateX(-50%); bottom: calc(var(--bot) + 12px); display: flex; gap: 6px; padding: 6px; border-radius: 26px; transition: transform 0.3s, opacity 0.3s; }
-  .dock button { appearance: none; border: 1px solid transparent; background: none; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 7px 11px 6px; border-radius: 20px; font-size: 11px; font-weight: 750; min-width: 64px; }
+  .dock button { position: relative; appearance: none; border: 1px solid transparent; background: none; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 7px 8px 6px; border-radius: 20px; font-size: 11px; font-weight: 750; min-width: 56px; white-space: nowrap; }
+  .badge { position: absolute; top: 1px; right: 4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #ff5f6d; color: #fff; font-size: 11px; font-weight: 800; line-height: 18px; font-style: normal; box-shadow: 0 0 10px rgba(255,95,109,0.7); }
   .dock button span { font-size: 21px; line-height: 1; }
   .dock button.main { color: #032033; border-color: rgba(255,255,255,0.8); background: linear-gradient(180deg, #b6faff 0%, #4fd6f7 50%, #1aa6dc 52%, #2cc0ee 100%); box-shadow: inset 0 1px 0 rgba(255,255,255,0.7), 0 6px 18px rgba(31,182,234,0.45); }
   body.sheet-open .dock { transform: translate(-50%, 140%); opacity: 0; }
@@ -93,7 +94,7 @@
   .row .grow { flex: 1; }
 
   /* ---------- sheets ---------- */
-  .sheet { position: fixed; z-index: 7; left: 0; right: 0; bottom: 0; max-height: 78dvh; display: flex; flex-direction: column; border-radius: 26px 26px 0 0; padding: 8px 14px calc(var(--bot) + 14px); transform: translateY(105%); transition: transform 0.36s cubic-bezier(0.2, 0.9, 0.3, 1.12); }
+  .sheet { position: fixed; z-index: 10; left: 0; right: 0; bottom: 0; max-height: 78dvh; display: flex; flex-direction: column; border-radius: 26px 26px 0 0; padding: 8px 14px calc(var(--bot) + 14px); transform: translateY(105%); transition: transform 0.36s cubic-bezier(0.2, 0.9, 0.3, 1.12); }
   .sheet.show { transform: none; }
   .sheet .grab { width: 42px; height: 5px; border-radius: 9px; background: rgba(255,255,255,0.35); margin: 2px auto 8px; flex: none; cursor: pointer; }
   .sheet > * { flex: none; }
@@ -177,6 +178,23 @@
   .src-list { display: grid; gap: 8px; }
   .src-list div { display: flex; justify-content: space-between; gap: 10px; padding: 9px 11px; border-radius: 12px; background: rgba(255,255,255,0.06); font-size: 13px; }
 
+  /* ---------- groups ---------- */
+  .tabs { display: flex; gap: 6px; margin: 0 0 12px; }
+  .tabs .chip { flex: 1; text-align: center; }
+  .unread { flex: none; align-self: center; background: #ff5f6d; color: #fff; border-radius: 9px; font-size: 11px; font-weight: 800; padding: 1px 7px; }
+  .on-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--mint); box-shadow: 0 0 6px var(--mint); display: inline-block; flex: none; }
+  .off-dot { width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,0.25); display: inline-block; flex: none; }
+  .looking { margin: 8px 10px 0; padding: 8px 12px; border-radius: 14px; font-size: 13px; display: flex; align-items: center; gap: 8px; }
+  .looking b { flex: 1; font-weight: 650; }
+  .member { display: flex; align-items: center; gap: 10px; padding: 9px 11px; border-radius: 14px; background: rgba(255,255,255,0.06); }
+  .member b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; }
+  .emoji-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+  .emoji-grid button { font-size: 21px; width: 42px; height: 42px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.2); background: rgba(255,255,255,0.08); cursor: pointer; padding: 0; }
+  .emoji-grid button.on { border-color: var(--aqua); background: rgba(95,227,255,0.28); }
+  .keep-ask { box-shadow: 0 0 0 2px var(--mint), 0 0 18px rgba(125,255,207,0.6) !important; }
+  .join-card { text-align: center; }
+  .join-card .big { font-size: 46px; line-height: 1; margin: 4px 0 6px; }
+
   /* ---------- overlays ---------- */
   .overlay { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 20px; background: radial-gradient(90% 60% at 50% 40%, rgba(10,58,92,0.6), rgba(2,11,22,0.9)); }
   .ocard { width: 100%; max-width: 420px; border-radius: 28px; padding: 24px 20px; max-height: 92dvh; overflow-y: auto; }
@@ -239,6 +257,7 @@
   <button class="main" id="dropBtn"><span>💧</span>Drop</button>
   <button id="meetBtn"><span>👋</span>Meet</button>
   <button id="nearBtn"><span>📍</span>Near me</button>
+  <button id="groupsBtn"><span>👥</span>Groups<i class="badge" id="gBadge" hidden></i></button>
   <button id="spacesBtn"><span>🏠</span>Spaces</button>
 </nav>
 
@@ -309,6 +328,27 @@
   </div>
 </section>
 
+<!-- new / edit group -->
+<section class="sheet glass" id="gNewSheet" aria-label="Group">
+  <div class="grab" data-close="gNewSheet"></div>
+  <div class="head"><div class="flag" id="gnEmojiBig">💧</div><div><h2 id="gnTitle">Start a group</h2><div class="sub" id="gnSub">For your crew, your friends, or anyone nearby</div></div><button class="icon x" data-close="gNewSheet" aria-label="Close">×</button></div>
+  <div class="body">
+    <label class="field"><span>Group name</span><input class="input" id="gnName" maxlength="40" placeholder="Night Owls, Canyon Rd Painters, Sunday Hoops…"></label>
+    <div class="field"><span>Icon</span><div class="emoji-grid" id="gnEmojis"></div></div>
+    <div class="field"><span>Who can join?</span><div class="opts" id="gnType"></div></div>
+    <div class="field" id="gnWhereRow" hidden><span>Where does it meet?</span><div class="where"><b id="gnWhere">Your area</b><button class="btn small" id="gnMove">Pick on globe</button></div></div>
+    <button class="btn primary wide" id="gnGo" style="margin-top:14px">Start group</button>
+    <div class="note">Groups are for friends meeting friends: invite your people with a link, then tap “Meet another crew” to match with another group. Same rules as everywhere: no links, socials or phone numbers in chat.</div>
+  </div>
+</section>
+
+<!-- group members -->
+<section class="sheet glass" id="gMembersSheet" aria-label="Members">
+  <div class="grab" data-close="gMembersSheet"></div>
+  <div class="head"><div class="flag">👥</div><div><h2 id="gmTitle">Members</h2><div class="sub" id="gmSub"></div></div><button class="icon x" data-close="gMembersSheet" aria-label="Close">×</button></div>
+  <div class="body"><div class="list" id="gmList"></div></div>
+</section>
+
 <!-- contact -->
 <section class="sheet glass" id="contactSheet" aria-label="Contact">
   <div class="grab" data-close="contactSheet"></div>
@@ -358,11 +398,43 @@
   <ol class="msgs" id="mList" hidden></ol>
   <div class="typing" id="mTyping" hidden></div>
   <div class="row" id="mBar" hidden style="margin:0 10px; justify-content:center">
-    <button class="btn small" id="mNext">⏭ Next person</button>
+    <button class="btn small" id="mKeep">🤝 Keep in touch</button>
+    <button class="btn small" id="mNext">⏭ Next</button>
     <button class="btn small ghost" id="mLeave">Leave</button>
   </div>
   <form class="composer glass" id="mForm" autocomplete="off" hidden>
     <input id="mInput" maxlength="240" enterkeyhint="send" placeholder="Say hi…" aria-label="Message">
+    <button class="send" aria-label="Send">➤</button>
+  </form>
+</section>
+
+<!-- groups -->
+<section class="panel" id="groups" aria-label="Groups">
+  <div class="p-head glass">
+    <button class="icon" id="grBack" aria-label="Back">‹</button>
+    <div class="p-title"><div>Groups</div><div class="sub">Your crews, friends, and groups near you</div></div>
+  </div>
+  <div class="p-body">
+    <div class="tabs"><button class="chip on" data-gtab="mine">👥 Your groups</button><button class="chip" data-gtab="find">🌍 Find groups</button></div>
+    <button class="btn primary wide" id="grNew">＋ Start a group</button>
+    <ul class="list" id="grList"></ul>
+    <div class="soon" id="grTip">🤝 <span><b>Friends meet friends:</b> make a group, invite your people with the link, then tap <b>Meet another crew</b> to match with another group for a shared chat.</span></div>
+  </div>
+</section>
+
+<!-- one group's chat -->
+<section class="panel" id="gchat" aria-label="Group chat">
+  <div class="p-head glass">
+    <button class="icon" id="gcBack" aria-label="Back">‹</button>
+    <div class="p-title" id="gcTitleBox" role="button" tabindex="0"><div id="gcName"></div><div class="sub" id="gcSub"></div></div>
+    <button class="icon" id="gcInvite" aria-label="Invite friends">➕</button>
+    <button class="icon" id="gcMenuBtn" aria-label="Group options">⋯</button>
+  </div>
+  <div class="looking glass" id="gcLooking" hidden><span>🔎</span><b>Looking for another crew to meet…</b><button class="btn small ghost" id="gcStop">Stop</button></div>
+  <ol class="msgs" id="gcList"></ol>
+  <div class="typing" id="gcTyping"></div>
+  <form class="composer glass" id="gcForm" autocomplete="off">
+    <input id="gcInput" maxlength="240" enterkeyhint="send" placeholder="Message your group…" aria-label="Message">
     <button class="send" aria-label="Send">➤</button>
   </form>
 </section>
@@ -400,6 +472,19 @@
   </div>
 </div>
 
+<!-- group options -->
+<div class="overlay action-menu" id="gMenu" hidden><div class="ocard glass" id="gMenuCard"></div></div>
+
+<!-- join a group from an invite link -->
+<div class="overlay" id="gJoinBox" hidden>
+  <div class="ocard glass join-card">
+    <div class="big" id="gjEmoji">💧</div>
+    <h2 id="gjName" style="margin:0 0 4px"></h2>
+    <p class="sub" id="gjSub"></p>
+    <div class="row" style="justify-content:center"><button class="btn primary" id="gjYes">Join group</button><button class="btn ghost" id="gjNo">Not now</button></div>
+  </div>
+</div>
+
 <!-- first visit -->
 <div class="overlay" id="gate" hidden>
   <div class="ocard glass">
@@ -407,7 +492,8 @@
     <p class="tagline">Watch the whole planet live.<br>Drop what's happening. Meet people anywhere.</p>
     <ul class="rules">
       <li>Free and anonymous: no sign-up, no profile</li>
-      <li>Chats fade after 30 minutes, drops after 24 hours</li>
+      <li>Make group chats with friends, then meet other crews</li>
+      <li>Place chats fade after 30 minutes, drops after 24 hours</li>
       <li>No links, socials or phone numbers in chat</li>
       <li>Be kind. Three reports and you're out for a while.</li>
     </ul>

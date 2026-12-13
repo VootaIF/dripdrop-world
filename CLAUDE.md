@@ -20,10 +20,11 @@ keep explanations plain, make the change, test it, ship it.
 - `src/index.js`: Worker routes (`/live` WebSocket, `/feed.json`, `/admin/api`, legacy `/ws`) + cron every minute
   (`runFeeds`: Bluesky every run, plus up to 2 due sources from `SCHEDULE`). Durable Object `Hub` wraps `HubCore`.
 - `src/hub.js`: all live logic, pure JS (testable). Protocol documented at the top.
+- `src/groups.js`: group chats mixed into HubCore (crews, invite codes, open groups, crew mixers, keep in touch).
 - `src/sources.js`: one normalizer + fetcher per source. Keep cron CPU small (free plan ~10 ms): partial reads,
   no heavy parsing. Every item: `{id, src, kind, title, text, url, lat, lng, place, who, start, end, exp, ts}`.
 - `public/places.js` and `public/moderation.js` are shared by the page and the server (the Worker bundles them).
-- Storage: Durable Object SQLite tables `feed`, `bans2`, `chat`, `inbox`, `meta` in the instance named `earth`.
+- Storage: Durable Object SQLite tables `feed`, `bans2`, `chat`, `inbox`, `meta`, `groups`, `gmsg` in the instance named `earth`.
 
 ## Product rules
 - Anonymous, 18+, text only. No payments yet: VIP ($20/month, price never changes), boosts, ticketing and

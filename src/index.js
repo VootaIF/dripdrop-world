@@ -27,6 +27,10 @@ export const sqlStore = (sql) => ({
     sql.exec('CREATE INDEX IF NOT EXISTS chat_ts ON chat (ts)');
     sql.exec('CREATE TABLE IF NOT EXISTS inbox (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, j TEXT NOT NULL)');
     sql.exec('CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)');
+    sql.exec('CREATE TABLE IF NOT EXISTS groups (id TEXT PRIMARY KEY, last INTEGER NOT NULL, j TEXT NOT NULL)');
+    sql.exec('CREATE TABLE IF NOT EXISTS gmsg (id TEXT PRIMARY KEY, gid TEXT NOT NULL, ts INTEGER NOT NULL, j TEXT NOT NULL)');
+    sql.exec('CREATE INDEX IF NOT EXISTS gmsg_ts ON gmsg (ts)');
+    sql.exec('CREATE INDEX IF NOT EXISTS gmsg_gid ON gmsg (gid)');
   },
   items: (now) => sql.exec('SELECT j FROM feed WHERE exp > ?', now).toArray().map((r) => JSON.parse(r.j)),
   putItem: (it) => { sql.exec('INSERT OR REPLACE INTO feed (id, exp, j) VALUES (?, ?, ?)', it.id, it.exp, JSON.stringify(it)); },
@@ -47,6 +51,16 @@ export const sqlStore = (sql) => ({
   get: (k) => { const r = sql.exec('SELECT v FROM meta WHERE k = ?', k).toArray()[0]; return r ? r.v : null; },
   set: (k, v) => { sql.exec('INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)', k, String(v)); },
   del: (k) => { sql.exec('DELETE FROM meta WHERE k = ?', k); },
+  groups: () => sql.exec('SELECT j FROM groups').toArray().map((r) => JSON.parse(r.j)),
+  putGroup: (g) => { sql.exec('INSERT OR REPLACE INTO groups (id, last, j) VALUES (?, ?, ?)', g.id, g.last || g.created || 0, JSON.stringify(g)); },
+  delGroup: (id) => { sql.exec('DELETE FROM groups WHERE id = ?', id); sql.exec('DELETE FROM gmsg WHERE gid = ?', id); },
+  gmsgs: (since) => sql.exec('SELECT j FROM gmsg WHERE ts > ? ORDER BY ts', since).toArray().map((r) => JSON.parse(r.j)),
+  putGmsg: (m) => {
+    sql.exec('INSERT OR REPLACE INTO gmsg (id, gid, ts, j) VALUES (?, ?, ?, ?)', m.id, m.gid, m.ts, JSON.stringify(m));
+    // keep the newest 300 per group
+    sql.exec('DELETE FROM gmsg WHERE gid = ? AND id NOT IN (SELECT id FROM gmsg WHERE gid = ? ORDER BY ts DESC LIMIT 300)', m.gid, m.gid);
+  },
+  trimGmsgs: (before) => { sql.exec('DELETE FROM gmsg WHERE ts < ?', before); },
 });
 
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');

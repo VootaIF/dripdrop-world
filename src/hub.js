@@ -20,6 +20,7 @@
 //   ok {x} · err {x} · banned {until}
 import { ROOM_RX, eventRoom, miles, nearest } from '../public/places.js';
 import { checkText, okLink } from '../public/moderation.js';
+import { groupMethods, GROUP_OPS } from './groups.js';
 
 const M = 6e4, H = 36e5, D = 864e5;
 export const DROP_KINDS = ['event', 'party', 'music', 'art', 'food', 'sports', 'hang', 'ask', 'market'];
@@ -45,6 +46,7 @@ export class HubCore {
     this.clients = new Map(); this.rooms = new Map(); this.items = new Map(); this.queue = [];
     this.bans = new Map(); this.reports = new Map(); this.itemReports = new Map(); this.noPair = new Set();
     this.seq = 0; this.lastStats = ''; this.feedCache = null; this.feedAt = 0; this.dirty = true; this.repLog = [];
+    this.gInit();
   }
 
   load() {
@@ -55,6 +57,7 @@ export class HubCore {
     for (const m of st.chat(now - LIMITS.histAge)) this.room(m.key).hist.push(m);
     for (const r of this.rooms.values()) r.hist.sort((a, b) => a.ts - b.ts).splice(0, Math.max(0, r.hist.length - LIMITS.hist));
     try { this.repLog = JSON.parse(st.get('replog') || '[]'); } catch { this.repLog = []; }
+    this.gLoad(now);
   }
 
   /* --------------------------------------------------------- connections */
@@ -84,6 +87,7 @@ export class HubCore {
     const c = this.clients.get(id), now = this.now();
     if (!c || !d || typeof d.t !== 'string') return;
     if (d.t !== 'hi' && !c.ok) return;
+    if (GROUP_OPS.has(d.t)) return this.groupMsg(c, d, now);
     switch (d.t) {
       case 'hi': return this.hello(c, d, now);
       case 'ping': return;
@@ -92,6 +96,7 @@ export class HubCore {
         if (!n) return this.send(c, { t: 'err', x: 'Pick a name with 2 to 24 letters, no links or handles.' });
         if (now - c.nameT < 10e3) return this.send(c, { t: 'err', x: 'One name change every 10 seconds.' });
         c.nameT = now; c.n = n;
+        for (const gid of this.devGroups.get(c.dev) || []) { const g = this.groups.get(gid), m = g && this.gmember(g, c.dev); if (m) { m.n = n; this.store.putGroup(g); } }
         return this.send(c, { t: 'ok', x: 'You are now ' + n + '.' });
       }
       case 'join': return this.join(c, str(d.key, 48), now);
@@ -136,6 +141,7 @@ export class HubCore {
         return this.send(c, { t: 'ok', x: 'Deleted.' });
       }
       case 'contact': return this.contact(c, d, now);
+      case 'keep': return this.keepInTouch(c, now);
       default: return;
     }
   }
@@ -148,6 +154,7 @@ export class HubCore {
     if (c.ok) return;
     c.ok = true;
     this.send(c, { t: 'init', id: c.id, me: { n: c.n, at: c.at, city: c.city, cc: c.cc }, stats: this.stats(), banner: this.store.get('banner') || '' });
+    if (c.dev) this.send(c, { t: 'groups', list: this.myGroups(c.dev) });
     const since = +d.since || 0;
     if (since > 0) {
       const newer = [];
@@ -195,17 +202,23 @@ export class HubCore {
     if (!r) return;
     for (const mid of r.members) { const o = this.clients.get(mid); if (o) this.send(o, { t: 'rcount', key, n: r.members.size }); }
   }
+  /** Shared by rooms and groups: rate limits, no repeats, and the posting rules. Returns why not, or null. */
+  sayLimit(c, x, now) {
+    c.times = c.times.filter((t) => now - t < LIMITS.burstWin);
+    if (now - (c.times[c.times.length - 1] || 0) < LIMITS.sayGap || c.times.length >= LIMITS.burst) return 'Slow down a little.';
+    const key = x.toLowerCase().slice(0, 80);
+    if (key === c.last && now - c.lastAt < LIMITS.repeatWin) return 'You just said that.';
+    const why = checkText(x);
+    if (why) return why;
+    c.times.push(now); c.last = key; c.lastAt = now;
+    return null;
+  }
   say(c, d, now) {
     const r = c.room && this.rooms.get(c.room);
     const x = str(d.x, LIMITS.text);
     if (!r || !x) return;
-    c.times = c.times.filter((t) => now - t < LIMITS.burstWin);
-    if (now - (c.times[c.times.length - 1] || 0) < LIMITS.sayGap || c.times.length >= LIMITS.burst) return this.send(c, { t: 'err', x: 'Slow down a little.' });
-    const key = x.toLowerCase().slice(0, 80);
-    if (key === c.last && now - c.lastAt < LIMITS.repeatWin) return this.send(c, { t: 'err', x: 'You just said that.' });
-    const why = checkText(x);
+    const why = this.sayLimit(c, x, now);
     if (why) return this.send(c, { t: 'err', x: why });
-    c.times.push(now); c.last = key; c.lastAt = now;
     const m = { key: c.room, id: rid(), from: c.id, n: c.n, x, ts: now };
     r.hist.push(m);
     if (r.hist.length > LIMITS.hist) r.hist.shift();
@@ -286,7 +299,8 @@ export class HubCore {
   }
   unpair(c, why) {
     const p = c.partner && this.clients.get(c.partner);
-    c.partner = null;
+    c.partner = null; c.keep = false;
+    if (p) p.keep = false;
     if (p && p.partner === c.id) { p.partner = null; this.send(p, { t: 'unpaired', why }); }
   }
 
@@ -462,6 +476,7 @@ export class HubCore {
       if (!r.members.size && !r.hist.length) this.rooms.delete(key);
     }
     this.store.trimChat(now - LIMITS.histAge);
+    this.gTick(now);
     const st = this.stats(), sig = JSON.stringify(st);
     if (sig !== this.lastStats) { this.lastStats = sig; this.broadcast({ t: 'stats', ...st }); }
   }
@@ -513,7 +528,7 @@ export class HubCore {
         for (const b of this.bans.values()) if (b.until > now) bans++;
         const st = this.stats();
         return { people: st.people, searching: st.searching, rooms: st.rooms.slice(0, 20), items: bySrc, total: this.items.size,
-          inbox: this.store.inboxCount(), bans, sources: this.srclog(), banner: this.store.get('banner') || '',
+          inbox: this.store.inboxCount(), bans, sources: this.srclog(), banner: this.store.get('banner') || '', groups: this.groups.size,
           keys: { TICKETMASTER_KEY: !!this.store.get('key:TICKETMASTER_KEY'), SEATGEEK_CLIENT_ID: !!this.store.get('key:SEATGEEK_CLIENT_ID') } };
       }
       case 'inbox': return { rows: this.store.inboxList(150) };
@@ -544,6 +559,13 @@ export class HubCore {
         return { ok: true, keys: Object.fromEntries(['TICKETMASTER_KEY', 'SEATGEEK_CLIENT_ID'].map((k) => [k, !!this.store.get('key:' + k)])) };
       }
       case 'rerun': { const n = str(a.name, 30); this.store.del('run:' + n); return { ok: true }; }
+      case 'groups': {
+        const online = this.onlineDevs();
+        return { groups: [...this.groups.values()].sort((x, y) => (y.last || 0) - (x.last || 0)).slice(0, 300).map((g) => ({ id: g.id, kind: g.kind, name: g.name,
+          emoji: g.emoji, open: !!g.open, place: g.place, n: g.members.length, online: g.members.filter((m) => online.has(m.dev)).length, last: g.last,
+          msgs: (this.gmsgs.get(g.id) || []).length })) };
+      }
+      case 'gdel': { const g = this.groups.get(str(a.id, 30)); if (!g) return { ok: false }; this.gdelete(g, 'removed by DRIP DROP'); return { ok: true }; }
       default: return { error: 'unknown op' };
     }
   }
@@ -560,7 +582,8 @@ export class HubCore {
 
 /** In-memory storage with the same shape as the SQLite one (tests). */
 export function memoryStore() {
-  const items = new Map(), bans = new Map(), chat = new Map(), meta = new Map(), inbox = [];
+  const items = new Map(), bans = new Map(), chat = new Map(), meta = new Map(), inbox = [], groups = new Map(), gmsg = new Map();
+  const clone = (o) => JSON.parse(JSON.stringify(o));
   let seq = 0;
   return {
     init() {}, items: (now) => [...items.values()].filter((i) => i.exp > now).map((i) => JSON.parse(JSON.stringify(i))),
@@ -571,5 +594,11 @@ export function memoryStore() {
     inboxAdd: (r) => { inbox.push({ id: ++seq, ...r }); if (inbox.length > 500) inbox.shift(); }, inboxList: (n) => inbox.slice(-n).reverse(),
     inboxDel: (id) => { const i = inbox.findIndex((r) => r.id === id); if (i >= 0) inbox.splice(i, 1); }, inboxCount: () => inbox.length,
     get: (k) => (meta.has(k) ? meta.get(k) : null), set: (k, v) => meta.set(k, String(v)), del: (k) => meta.delete(k),
+    groups: () => [...groups.values()].map(clone), putGroup: (g) => groups.set(g.id, clone(g)),
+    delGroup: (id) => { groups.delete(id); for (const [k, m] of gmsg) if (m.gid === id) gmsg.delete(k); },
+    gmsgs: (since) => [...gmsg.values()].filter((m) => m.ts > since).map(clone), putGmsg: (m) => gmsg.set(m.id, clone(m)),
+    trimGmsgs: (before) => { for (const [k, m] of gmsg) if (m.ts < before) gmsg.delete(k); },
   };
 }
+
+Object.assign(HubCore.prototype, groupMethods);
