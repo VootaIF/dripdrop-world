@@ -206,8 +206,8 @@ function setupDayNight() {
         // World-space surface direction vs. the sun's direction: no camera math involved.
         shader.vertexShader = 'varying vec2 vUvN;\nvarying vec3 vWorldN;\n' + shader.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n  vUvN = uv;\n  vWorldN = normalize(mat3(modelMatrix) * normal);');
         shader.fragmentShader = 'uniform sampler2D nightMap;\nuniform vec3 sunDir;\nvarying vec2 vUvN;\nvarying vec3 vWorldN;\nfloat ddNight = 0.0;\n' + shader.fragmentShader
-          .replace('#include <map_fragment>', '#include <map_fragment>\n  ddNight = 1.0 - smoothstep(-0.2, 0.08, dot(normalize(vWorldN), sunDir));\n  diffuseColor.rgb *= mix(1.0, 0.16, ddNight);')
-          .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += texture2D(nightMap, vUvN).rgb * ddNight * 1.25;');
+          .replace('#include <map_fragment>', '#include <map_fragment>\n  ddNight = 1.0 - smoothstep(-0.2, 0.08, dot(normalize(vWorldN), sunDir));\n  diffuseColor.rgb *= mix(1.0, 0.07, ddNight);')
+          .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += texture2D(nightMap, vUvN).rgb * ddNight * 1.6;');
       };
       mat.needsUpdate = true;
       updateSun();
