@@ -242,18 +242,18 @@ const WATER_GLSL = `
     float ddLum = dot(ddPhoto, vec3(0.299, 0.587, 0.114));
     float ddByColor = smoothstep(0.0, 0.02, ddPhoto.b - max(ddPhoto.r, ddPhoto.g) * 1.05);
     float ddW = mix(ddByColor, texture2D(waterMap, vUvN).r, ddHasMask);
-    float ddR1 = sin(ddN.x * 38.0 + ddTime * 0.55 + sin(ddN.y * 31.0 - ddTime * 0.35) * 1.7);
-    float ddR2 = sin(ddN.z * 34.0 - ddTime * 0.45 + sin(ddN.x * 27.0 + ddTime * 0.30) * 1.7);
-    float ddR3 = sin(ddN.y * 44.0 + ddTime * 0.40 + sin(ddN.z * 23.0 - ddTime * 0.25) * 1.7);
+    float ddR1 = sin(ddN.x * 56.0 + ddTime * 0.55 + sin(ddN.y * 43.0 - ddTime * 0.35) * 1.9);
+    float ddR2 = sin(ddN.z * 51.0 - ddTime * 0.45 + sin(ddN.x * 39.0 + ddTime * 0.30) * 1.9);
+    float ddR3 = sin(ddN.y * 63.0 + ddTime * 0.40 + sin(ddN.z * 35.0 - ddTime * 0.25) * 1.9);
     float ddCaustic = pow(clamp((ddR1 * ddR2 + ddR2 * ddR3 + ddR3 * ddR1) / 3.0 * 0.5 + 0.5, 0.0, 1.0), 3.0);
     float ddSwell = 0.5 + 0.5 * sin(ddN.y * 6.0 + ddTime * 0.12 + ddN.x * 3.0);
     vec3 ddSea = mix(vec3(0.002, 0.023, 0.139), vec3(0.005, 0.156, 0.578), clamp(ddSwell * 0.6 + ddLum * 2.0, 0.0, 1.0));
-    ddSea += ddCaustic * vec3(0.10, 0.45, 0.55) * 0.5;
+    ddSea += ddCaustic * vec3(0.10, 0.45, 0.55) * 0.4;
     vec3 ddLand = mix(vec3(0.019, 0.305, 0.376), vec3(0.188, 0.680, 0.644), smoothstep(0.02, 0.35, ddLum));
     float ddCoast = 1.0 - abs(ddW * 2.0 - 1.0);
     vec3 ddCol = mix(ddLand, ddSea, ddW) + ddCoast * vec3(0.30, 0.80, 0.90) * 0.3;
     ddNight = 1.0 - smoothstep(-0.2, 0.08, dot(ddN, sunDir));
-    diffuseColor.rgb = ddCol * mix(1.0, 0.22, ddNight);
+    diffuseColor.rgb = ddCol * mix(1.0, 0.28, ddNight);
   }`;
 async function setupDayNight() {
   try {
