@@ -732,7 +732,10 @@ function itemCard(it) {
   const li = document.createElement('li'), b = document.createElement('button'), k = kindOf(it), d = distText(it);
   b.className = 'card';
   const tag = it.src === 'drop' ? `<span class="tag drop">💧 ${esc(k.label)}</span>` : it.src === 'space' ? '<span class="tag space">Space</span>' : `<span class="tag">${esc(k.label)}</span>`;
-  b.innerHTML = `<span class="k">${k.icon}</span><span style="min-width:0;flex:1"><span class="t">${esc(it.title)}</span><span class="m">${tag}<span>${esc(whenText(it))}</span>${it.place ? `<span>· ${esc(it.place)}</span>` : ''}${d != null && d < 3000 ? `<span>· ${nf.format(d)} mi</span>` : ''}${it.going ? `<span>· 🙋 ${it.going}</span>` : ''}${it.price ? `<span>· ${esc(it.price)}</span>` : ''}${it.src === 'drop' || it.src === 'space' ? '' : `<span>· via ${esc(SRC[it.src] || it.src)}</span>`}</span></span>`;
+  // the dot goes at the end of each piece, so a wrapped line never starts with one
+  const bits = [esc(whenText(it)), it.place ? esc(it.place) : '', d != null && d < 3000 ? `${nf.format(d)} mi` : '', it.going ? `🙋 ${it.going}` : '', it.price ? esc(it.price) : '',
+    it.src === 'drop' || it.src === 'space' ? '' : `via ${esc(SRC[it.src] || it.src)}`].filter(Boolean);
+  b.innerHTML = `<span class="k">${k.icon}</span><span style="min-width:0;flex:1"><span class="t">${esc(it.title)}</span><span class="m">${tag}${bits.map((x, n) => `<span>${x}${n < bits.length - 1 ? ' ·' : ''}</span>`).join('')}</span></span>`;
   b.onclick = () => openItem(it);
   li.append(b);
   return li;
@@ -1470,7 +1473,7 @@ $('gcMenuBtn').onclick = () => {
   if (!gs) return;
   const b = (a, label, cls = '') => `<button class="btn wide ${cls}" data-gm="${a}">${label}</button>`;
   const items = [`<div class="sub" style="text-align:center">${esc(gs.emoji + ' ' + gs.name)}</div>`];
-  if (gs.code) items.push(b('invite', '➕ Invite friends'));
+  if (gs.code) items.push(b('invite', '＋ Invite friends'));
   items.push(b('members', `👥 Members (${gs.n})`));
   if (gs.kind !== 'mix') items.push(gs.looking ? b('unmeet', '✋ Stop looking for a crew') : b('meet', '🤝 Meet another crew: anywhere') + b('meetnear', '📍 Meet a crew within 100 miles'));
   if (gs.owner) items.push(b('edit', '✏️ Rename or change icon'), b('open', gs.open ? '🔒 Make it invite-only' : '🌍 Make it open to people nearby'), b('reset', '🔄 Reset invite link'));
