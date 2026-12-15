@@ -325,7 +325,7 @@ function applyLite() {
   } catch { /* fine */ }
 }
 /** Time real frames once the globe is up. If this phone keeps missing them, switch to the light look (a little less sharp,
- *  no blur, still backdrop) and remember it for a week. */
+ *  no blur, still backdrop) and remember it for two days. */
 function watchFrames() {
   if (LITE()) return;
   let last = 0, n = 0, slow = 0;
