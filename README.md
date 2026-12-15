@@ -70,7 +70,7 @@ secrets), or replace `ADMIN_HASH` in `src/index.js` with the SHA-256 of a new lo
 - Hide and report on every message, drop, space and stranger
 - No photos or video, no accounts, no GPS (rough area only, from the connection)
 - Chats fade after 30 min, drops after 24 h; IP addresses are only kept as a salted hash for bans
-- Paid features (VIP, boosts, ticketing, bookings) are shown as "coming soon" and take no payments
+- Free features only: nothing paid is shown or sold. Getting in is one tap (18+), and people see their own area first
 
 ## Free plan limits
 

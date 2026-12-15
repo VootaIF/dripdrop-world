@@ -57,14 +57,21 @@ const DROP_KINDS = [['event', '📍 Event'], ['party', '🎉 Party'], ['music', 
 const SPACE_KINDS = [['studio', '🎨 Studio'], ['venue', '🎤 Venue'], ['gallery', '🖼️ Gallery'], ['rehearsal', '🥁 Rehearsal'], ['workshop', '🛠️ Workshop'], ['other', '🏠 Other']];
 const EVENTY = new Set(['event', 'party', 'music', 'art', 'food', 'sports', 'hang', 'market']);
 const groupOf = (it) => (it.src === 'space' ? 'spaces' : it.src === 'drop' ? 'drops' : kindOf(it).group);
+// The category chips. Each one is a plain test on an item, so adding a category is one line here and one chip in index.html.
 const FILTERS = {
   all: () => true,
-  events: (it) => it._g === 'events' || (it.src === 'drop' && EVENTY.has(it.kind)),
-  people: (it) => it.src === 'bluesky' || it.src === 'mastodon' || it.src === 'drop',
-  drops: (it) => it.src === 'drop',
+  events: (it) => it.src !== 'space' && (it._g === 'events' || EVENTY.has(it.kind)),
+  music: (it) => it.kind === 'music',
+  arts: (it) => it.src !== 'space' && (it.kind === 'arts' || it.kind === 'art'),
+  sports: (it) => it.kind === 'sports',
+  food: (it) => it.kind === 'food' || it.kind === 'market',
+  news: (it) => it.kind === 'news' || it.kind === 'weather',
   nature: (it) => it._g === 'nature',
+  people: (it) => it.kind === 'post' || it.kind === 'ask',
+  drops: (it) => it.src === 'drop',
   spaces: (it) => it.src === 'space',
 };
+const CHIP_IDS = { all: 'cAll', events: 'cEvents', music: 'cMusic', arts: 'cArts', sports: 'cSports', food: 'cFood', news: 'cNews', nature: 'cNature', people: 'cPeople', drops: 'cDrops' };
 const WEIGHT = (it) => (it.src === 'drop' ? 5 : it.src === 'space' ? 2 : it.kind === 'quake' ? (it.mag >= 4.5 ? 3 : it.mag >= 3 ? 1.2 : 0.5)
   : it._g === 'events' ? 2.5 : it._g === 'nature' ? 1.8 : it.kind === 'news' ? 1.5 : 1);
 const hexRgb = (h) => { const n = parseInt(h.slice(1), 16); return `${(n >> 16) & 255},${(n >> 8) & 255},${n & 255}`; };
@@ -76,6 +83,7 @@ const S = {
   sel: null, tier: 0, shown: 40, item: null, room: null, hidden: new Set(), menuFor: null,
   meet: 'idle', meetMode: 'any', partner: null, picking: null, dropAt: null, spaceAt: null, dropKind: 'event', spaceKind: 'studio',
   dropWhen: 'now', contactKind: 'feedback', spaceFilter: 'all', recent: [], arcs: [], taps: [], tickQ: [], tickI: 0, hydrated: false,
+  feedTries: 0, entered: false, areaShown: false,
 };
 
 /* -------------------------------------------------------------- small UI */
@@ -399,10 +407,15 @@ function removeItems(ids) {
   if (S.sel && $('placeSheet').classList.contains('show')) renderPlaceList();
 }
 function counts() {
-  const c = { all: 0, events: 0, people: 0, drops: 0, nature: 0, spaces: 0 };
+  const c = {};
+  for (const k in CHIP_IDS) c[k] = 0;
   for (const it of S.items.values()) { if (hiddenItems.has(it.id)) continue; for (const k in c) if (FILTERS[k](it)) c[k]++; }
-  const ids = { all: 'cAll', events: 'cEvents', people: 'cPeople', drops: 'cDrops', nature: 'cNature', spaces: 'cSpaces' };
-  for (const k in ids) $(ids[k]).textContent = c[k] ? nf.format(c[k]) : '';
+  for (const k in CHIP_IDS) {
+    const el = $(CHIP_IDS[k]);
+    el.textContent = c[k] ? nf.format(c[k]) : '';
+    // a category with nothing in it right now stays out of the way (All and Drops always show)
+    el.parentNode.hidden = !c[k] && k !== 'all' && k !== 'drops' && S.filter !== k;
+  }
   liveText();
 }
 async function loadFeed() {
@@ -420,7 +433,8 @@ async function loadFeed() {
     tick(true);
     if (j.iss) setupISS(j.iss);
     deepLinkItem();
-  } catch (e) { console.warn('feed', e); setTimeout(loadFeed, 8000); }
+    if (!S.items.size && !DEMO) setTimeout(loadFeed, 5000); // the server had nothing yet: ask again shortly
+  } catch (e) { console.warn('feed', e); setTimeout(loadFeed, S.feedTries++ < 5 ? 3000 : 10000); }
 }
 
 /* -------------------------------------------------------------- ticker */
@@ -567,7 +581,7 @@ function renderItem() {
   if (it.url) acts.push(`<a class="btn primary" href="${esc(it.url)}" target="_blank" rel="noopener noreferrer nofollow ugc">${it.src === 'drop' || it.src === 'space' ? '🔗 Open link' : 'Open on ' + esc(SRC[it.src] || 'source')}</a>`);
   if (it.src === 'drop' || it.src === 'space' || it._g === 'events') acts.push(`<button class="btn${going.has(it.id) ? ' primary' : ''}" data-a="going">🙋 ${going.has(it.id) ? 'Going' : 'I’m going'}${it.going ? ' · ' + it.going : ''}</button>`);
   acts.push('<button class="btn" data-a="chat">💬 Chat about it</button>', '<button class="btn" data-a="share">↗ Share</button>');
-  acts.push(isMine ? '<button class="btn danger" data-a="del">🗑 Delete</button><button class="btn ghost" data-a="boost">🚀 Boost</button>' : '<button class="btn ghost" data-a="report">⚑ Report</button>');
+  acts.push(isMine ? '<button class="btn danger" data-a="del">🗑 Delete</button>' : '<button class="btn ghost" data-a="report">⚑ Report</button>');
   $('iActions').innerHTML = acts.join('');
   $('iNote').textContent = it.src === 'drop' || it.src === 'space' ? 'Posted anonymously on DRIP DROP. Not checked by us; meet in public places.'
     : it.src === 'bluesky' || it.src === 'mastodon' ? `A public post from ${SRC[it.src]}. It belongs to its author; open it to see the original.`
@@ -589,7 +603,6 @@ $('iActions').onclick = (e) => {
       closeSheet('itemSheet'); counts(); draw(true);
       break;
     case 'del': send({ t: 'del', id: it.id }); mine.delete(it.id); saveSet('dd.mine', mine); break;
-    case 'boost': toast('Boosts are coming soon: push your drop to the top for everyone nearby.'); break;
     default:
   }
 };
@@ -751,7 +764,7 @@ function openSpaceForm(keepWhere) {
   hidePanel('spaces');
   showSheet('spaceSheet');
 }
-$('spacesBtn').onclick = () => { closeSheet('placeSheet'); renderSpaces(); showPanel('spaces'); };
+const openSpaces = () => { closeSheet('placeSheet'); renderSpaces(); showPanel('spaces'); };
 $('spBack').onclick = () => hidePanel('spaces');
 $('spNew').onclick = () => openSpaceForm(false);
 $('sMove').onclick = () => { S.picking = 'space'; closeSheet('spaceSheet'); toast('Tap the globe where your space is'); };
@@ -775,11 +788,28 @@ function renderSpaces() {
 }
 
 /* ---------------------------------------------------------------- near me */
-$('nearBtn').onclick = () => {
-  if (!(S.me && S.me.at)) return toast('We couldn’t tell your area. Tap the globe instead.', true);
+function showMyArea() {
   const [lat, lng] = S.me.at;
   flyTo(lat, lng, 0.9);
   openPlace(lat, lng, { radius: 100, exact: true, noFly: true, title: 'Within 100 miles of you' });
+}
+$('nearBtn').onclick = () => {
+  if (!(S.me && S.me.at)) return toast('We couldn’t tell your area. Tap the globe instead.', true);
+  showMyArea();
+};
+/** Your area first, then the world: once you're in and we know roughly where you are, open what's near you. */
+function areaFirst() {
+  if (S.areaShown || !S.entered || !(S.me && S.me.at)) return;
+  if (['room', 'item', 'at', 'g'].some((k) => params.get(k))) return; // a shared link opens what it points at instead
+  S.areaShown = true;
+  setTimeout(() => { if (!S.sel && !S.item && !document.querySelector('.panel.show')) showMyArea(); }, 900);
+}
+// Chat button: straight into the chat for your city (or the whole world if we can't tell where you are).
+$('chatBtn').onclick = () => {
+  closeSheet('placeSheet');
+  const rooms = S.me && S.me.at ? roomsAt(S.me.at[0], S.me.at[1]) : [];
+  const r = rooms.find((x) => x.tier === 'City') || rooms.find((x) => x.tier === 'Country');
+  openRoom(r ? r.key : 'w');
 };
 
 /* ---------------------------------------------------------------- menu & docs */
@@ -791,13 +821,10 @@ const DOCS = {
     <h3>💬 Chat</h3><ul><li>Tap any place to join its chat: that spot, the city, the country, the continent or the whole world. Every event and drop has its own chat too.</li><li>Messages fade after 30 minutes.</li></ul>
     <h3>👋 Meet</h3><ul><li>Get matched 1-on-1 with someone anywhere, or within 100 miles. Skip anytime.</li><li>Hit it off? Both tap 🤝 Keep in touch and you get a friend chat that stays.</li></ul>
     <h3>👥 Groups</h3><ul><li>Start a group for your crew and send friends the invite link. Group chats keep a week of history.</li><li>Make it open and people nearby can find and join it.</li><li>Friends meet friends: tap “Meet another crew” and your group gets matched with another group in a shared chat for 24 hours.</li></ul>
-    <h3>🏠 Spaces</h3><ul><li>Studios, venues, galleries and rehearsal rooms people rent or share. Listing is free during launch.</li></ul>`],
+    <h3>🏠 Spaces</h3><ul><li>Studios, venues, galleries and rehearsal rooms people rent or share. Find them under Creative spaces in the menu. Listing is free.</li></ul>`],
   rules: ['Rules', `
     <ul><li>18+ only.</li><li>No harassment, hate, threats or bullying.</li><li>No sexual content. None.</li><li>No links, socials, emails or phone numbers in chat (drops and spaces get one link field).</li><li>Don't post anyone's private info, home address or photos of them.</li><li>No spam, scams, selling drugs or anything illegal.</li><li>Meet people in public places and tell a friend where you're going.</li></ul>
     <p>Three reports from different people and you're out: 2 hours, then a day, then a week. Every drop and message has a Report button. In an emergency, call your local emergency number.</p>`],
-  vip: ['DRIP DROP VIP: coming soon', `
-    <p><b>$20 a month. The price never changes.</b></p><ul><li>Boost your drops to the top for everyone nearby</li><li>Ticketing and bookings for your events and spaces</li><li>Bigger reach, custom drop colors, early features</li></ul>
-    <p>Businesses will be able to promote events and push them to the top of the list. Want in early? Tell us through Contact us in the menu.</p>`],
 };
 function openDoc(key) {
   const [title, html] = DOCS[key];
@@ -829,7 +856,7 @@ function menuDoc() {
     <button class="btn" data-m="how">❓ How DRIP DROP works</button>
     <button class="btn" data-m="sources">📡 Where the live feed comes from</button>
     <button class="btn" data-m="rules">📜 Rules</button>
-    <button class="btn" data-m="vip">⭐ VIP and business promotion: coming soon</button>
+    <button class="btn" data-m="spaces">🏠 Creative spaces</button>
     <button class="btn" data-m="contact">✉️ Contact us</button>
     <a class="btn" href="terms.html" target="_blank" rel="noopener">Terms of Use</a>
     <a class="btn" href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a>
@@ -849,7 +876,7 @@ $('docBody').onclick = (e) => {
   const b = e.target.closest('[data-m]');
   if (!b) return;
   const m = b.dataset.m;
-  if (m === 'world') { hidePanel('docs'); openRoom('w'); } else if (m === 'groups') { hidePanel('docs'); $('groupsBtn').click(); } else if (m === 'near') { hidePanel('docs'); $('nearBtn').click(); } else if (m === 'sources') sourcesDoc();
+  if (m === 'world') { hidePanel('docs'); openRoom('w'); } else if (m === 'spaces') { hidePanel('docs'); openSpaces(); } else if (m === 'groups') { hidePanel('docs'); $('groupsBtn').click(); } else if (m === 'near') { hidePanel('docs'); $('nearBtn').click(); } else if (m === 'sources') sourcesDoc();
   else if (m === 'contact') { hidePanel('docs'); openContact(); } else openDoc(m);
 };
 $('livePill').onclick = () => openRoom('w');
@@ -872,14 +899,14 @@ $('filters').onclick = (e) => {
   document.querySelectorAll('#filters .chip').forEach((c) => c.classList.toggle('on', c === b));
   draw(true);
   if (S.sel && $('placeSheet').classList.contains('show')) renderPlace();
-  if (S.filter === 'spaces' && !visible().length) toast('No spaces yet. Open 🏠 Spaces to list yours.');
+  if (!visible().length) toast('Nothing in this category right now. Check back soon.');
 };
 
 /* -------------------------------------------------------------- connection */
 function liveText() {
   const n = S.stats.people || 0;
   $('liveDot').className = 'dot' + (S.live ? ' live' : ' off');
-  $('liveText').textContent = S.live ? `${nf.format(n)} here · ${nf.format(S.items.size)} live` : S.banned ? 'Away' : 'Connecting…';
+  $('liveText').textContent = S.live ? `${nf.format(n)} here · ${nf.format(S.items.size)} live` : S.banned ? 'Away' : S.retry > 2 ? 'Reconnecting…' : 'Connecting…';
 }
 function send(o, quiet) {
   if (S.ws && S.ws.readyState === 1) { S.ws.send(JSON.stringify(o)); return true; }
@@ -918,7 +945,7 @@ function onMsg(m) {
       if (S.meet === 'searching') send({ t: 'seek', mode: S.meetMode }, true);
       if (S.gid) send({ t: 'gopen', id: S.gid }, true);
       if (S.peekCode) send({ t: 'gpeek', code: S.peekCode }, true);
-      if (!S.flew && S.me && S.me.at && !params.get('room') && !params.get('item')) { S.flew = true; setTimeout(() => { if (!S.sel && !S.item) flyTo(S.me.at[0], S.me.at[1] - 25, 2.2, 2400); }, 1800); }
+      areaFirst();
       liveText();
       break;
     case 'items': addItems(m.items, true); break;
@@ -1296,10 +1323,10 @@ function afterGate() {
 
 /* ------------------------------------------------------------------- start */
 function gate() {
-  if (store.get('dd.gate') === '2') { afterGate(); return; }
+  const enter = () => { S.entered = true; afterGate(); areaFirst(); };
+  if (store.get('dd.gate') === '2') return enter();
   $('gate').hidden = false;
-  $('ageOk').onchange = () => { $('enterBtn').disabled = !$('ageOk').checked; };
-  $('enterBtn').onclick = () => { store.set('dd.gate', '2'); $('gate').hidden = true; afterGate(); };
+  $('enterBtn').onclick = () => { store.set('dd.gate', '2'); $('gate').hidden = true; enter(); };
 }
 if (DEMO) $('demoNote').hidden = false;
 initGlobe();
@@ -1307,4 +1334,6 @@ gate();
 loadFeed();
 connect();
 setInterval(() => { if (!DEMO && document.visibilityState === 'visible') fetch('/feed.json', { cache: 'no-store' }).then((r) => r.json()).then((j) => addItems(j.items, false)).catch(() => {}); }, 15 * M);
+window.__ddBoot = 1; // tells the plain script in index.html that the app started
+if ($('bootHelp')) $('bootHelp').hidden = true;
 window.__dd = { S, onMsg, openPlace, openItem, openGroup, tapAt, draw, sunAt, get globe() { return globe; }, get sun() { return sunUniform; } }; // handy for tests and debugging

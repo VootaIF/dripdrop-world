@@ -24,10 +24,18 @@ keep explanations plain, make the change, test it, ship it.
 - `src/sources.js`: one normalizer + fetcher per source. Keep cron CPU small (free plan ~10 ms): partial reads,
   no heavy parsing. Every item: `{id, src, kind, title, text, url, lat, lng, place, who, start, end, exp, ts}`.
 - `public/places.js` and `public/moderation.js` are shared by the page and the server (the Worker bundles them).
+- Storage budget: Cloudflare's free plan allows 100,000 rows written a day, and going over takes the whole app
+  down until midnight UTC (this happened on Dec 14, 2026). So outside items and the feed job's bookkeeping live in
+  memory and are saved as one snapshot every 10 minutes (`snapshot()` in `src/hub.js`); only what people make
+  (drops, spaces, chats, groups) is written row by row. `/status.json` shows today's rows written under `storage`.
+  `test/storage.test.js` runs a full day and fails if writes creep up. Never add a per-item or per-minute write.
 - Storage: Durable Object SQLite tables `feed`, `bans2`, `chat`, `inbox`, `meta`, `groups`, `gmsg` in the instance named `earth`.
 
 ## Product rules
-- Anonymous, 18+, text only. No payments yet: VIP ($20/month, price never changes), boosts, ticketing and
-  bookings are shown as "coming soon".
+- Anonymous, 18+, text only. Free features only for now (Jeffrey, Dec 14 2026): the globe first, then chat
+  (place chats, 1-on-1, groups), then events by category. Nothing paid is shown anywhere: no VIP, boosts,
+  ticketing or "coming soon" notes. Creative spaces stay, but in the menu, not the dock.
+- Getting in must stay one tap: a single "I'm 18 or older · Enter" button. No checkbox, no sign-up.
+- After entering, people see their own area first (within 100 miles), then the world.
 - Third-party posts: excerpts only, link to the original, expire in 3 hours, respect opt-outs
   (Bluesky `!no-unauthenticated`, Mastodon `noindex`/`discoverable: false`).

@@ -66,7 +66,9 @@ const BAD_LABELS = /^(porn|sexual|sexual-figurative|nudity|graphic-media|gore|ns
 const kindOf = (t) => (/concert|gig|live music|\bdj\b|band|set tonight|open mic|karaoke|festival|fest\b|show tonight/i.test(t) ? 'music'
   : /\bgame\b|match|race|marathon|tournament|playoff|stadium/i.test(t) ? 'sports'
     : /gallery|exhibit|\bart\b|opening|museum|theat|comedy|film|screening|premiere|drag show/i.test(t) ? 'arts'
-      : /market|fair|food truck|pop[- ]?up|night market|bazaar/i.test(t) ? 'market'
+      : /food truck|food fest|tasting|brunch|happy hour|\bbbq\b|cook-?off|supper club/i.test(t) ? 'food'
+        : /market|fair|pop[- ]?up|night market|bazaar/i.test(t) ? 'market'
+          : /\bparty\b|club night|\brave\b|after ?party|watch party/i.test(t) ? 'party'
         : /protest|march|rally|strike|vigil|election|police|outage|closed|traffic/i.test(t) ? 'news'
           : /fire|smoke|storm|flood|quake|tornado|snow|blizzard|hurricane|heat ?wave/i.test(t) ? 'weather' : 'post');
 
@@ -260,8 +262,10 @@ export const EVENT_QUERIES = ['live music tonight', 'happening now', 'concert to
   'snow storm today', 'wildfire smoke', 'earthquake felt', 'watch party tonight', 'meetup tonight', 'free event today', 'this weekend festival',
   'sold out show tonight', 'crowd downtown', 'game tonight', 'christmas market', 'holiday lights tonight', 'tree lighting tonight',
   'drag show tonight', 'karaoke tonight', 'food truck today', 'grand opening today', 'record store', 'gig tonight'];
+// One of these is searched each minute, so every category on the globe (music, arts, sports, food, parties, news) keeps getting fresh posts.
 export const EVENT_WORDS = ['festival', 'concert', 'downtown', 'live music', 'protest', 'parade', 'fireworks', 'tonight', 'street fair', 'night market',
-  'gig', 'art opening', 'marathon', 'power outage', 'snow', 'earthquake', 'block party', 'farmers market', 'open mic', 'christmas market'];
+  'gig', 'art opening', 'marathon', 'power outage', 'snow', 'earthquake', 'block party', 'farmers market', 'open mic', 'christmas market',
+  'gallery opening', 'food truck', 'game tonight', 'watch party', 'dj set', 'film screening', 'karaoke', 'pop up', 'rally', 'match today'];
 export const CITY_ROTATION = ['new-york', 'los-angeles', 'chicago', 'london', 'toronto', 'san-francisco', 'austin', 'seattle', 'portland', 'denver',
   'santa-fe', 'albuquerque', 'boston', 'philadelphia', 'washington-dc', 'atlanta', 'miami', 'new-orleans', 'nashville', 'detroit', 'minneapolis',
   'houston', 'dallas', 'phoenix', 'las-vegas', 'san-diego', 'oakland', 'honolulu', 'pittsburgh', 'baltimore', 'montreal', 'vancouver', 'mexico-city',

@@ -19,49 +19,76 @@ export const ADMIN_HASH = '61d74b5df1e043637d524a8f5cb4cca92048d5cbfdd0ff3c93811
 const HUB_NAME = 'earth';
 const M = 6e4;
 
-export const sqlStore = (sql) => ({
-  init() {
-    sql.exec('CREATE TABLE IF NOT EXISTS feed (id TEXT PRIMARY KEY, exp INTEGER NOT NULL, j TEXT NOT NULL)');
-    sql.exec('CREATE TABLE IF NOT EXISTS bans2 (k TEXT PRIMARY KEY, until INTEGER NOT NULL, strikes INTEGER NOT NULL DEFAULT 0)');
-    sql.exec('CREATE TABLE IF NOT EXISTS chat (id TEXT PRIMARY KEY, key TEXT NOT NULL, ts INTEGER NOT NULL, j TEXT NOT NULL)');
-    sql.exec('CREATE INDEX IF NOT EXISTS chat_ts ON chat (ts)');
-    sql.exec('CREATE TABLE IF NOT EXISTS inbox (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, j TEXT NOT NULL)');
-    sql.exec('CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)');
-    sql.exec('CREATE TABLE IF NOT EXISTS groups (id TEXT PRIMARY KEY, last INTEGER NOT NULL, j TEXT NOT NULL)');
-    sql.exec('CREATE TABLE IF NOT EXISTS gmsg (id TEXT PRIMARY KEY, gid TEXT NOT NULL, ts INTEGER NOT NULL, j TEXT NOT NULL)');
-    sql.exec('CREATE INDEX IF NOT EXISTS gmsg_ts ON gmsg (ts)');
-    sql.exec('CREATE INDEX IF NOT EXISTS gmsg_gid ON gmsg (gid)');
-  },
-  items: (now) => sql.exec('SELECT j FROM feed WHERE exp > ?', now).toArray().map((r) => JSON.parse(r.j)),
-  putItem: (it) => { sql.exec('INSERT OR REPLACE INTO feed (id, exp, j) VALUES (?, ?, ?)', it.id, it.exp, JSON.stringify(it)); },
-  delItems: (ids) => { for (const id of ids) sql.exec('DELETE FROM feed WHERE id = ?', id); },
-  bans: (since) => sql.exec('SELECT k, until, strikes FROM bans2 WHERE until > ?', since).toArray().map((r) => ({ k: r.k, until: r.until, strikes: r.strikes })),
-  putBan: (b) => { sql.exec('INSERT OR REPLACE INTO bans2 (k, until, strikes) VALUES (?, ?, ?)', b.k, b.until, b.strikes || 0); },
-  delBan: (k) => { sql.exec('DELETE FROM bans2 WHERE k = ?', k); },
-  chat: (since) => sql.exec('SELECT j FROM chat WHERE ts > ? ORDER BY ts', since).toArray().map((r) => JSON.parse(r.j)),
-  putChat: (m) => { sql.exec('INSERT OR REPLACE INTO chat (id, key, ts, j) VALUES (?, ?, ?, ?)', m.id, m.key, m.ts, JSON.stringify(m)); },
-  trimChat: (before) => { sql.exec('DELETE FROM chat WHERE ts < ?', before); },
-  inboxAdd: (r) => {
-    sql.exec('INSERT INTO inbox (ts, j) VALUES (?, ?)', r.ts, JSON.stringify(r));
-    sql.exec('DELETE FROM inbox WHERE id NOT IN (SELECT id FROM inbox ORDER BY id DESC LIMIT 500)');
-  },
-  inboxList: (n) => sql.exec('SELECT id, j FROM inbox ORDER BY id DESC LIMIT ?', n).toArray().map((r) => ({ id: r.id, ...JSON.parse(r.j) })),
-  inboxDel: (id) => { sql.exec('DELETE FROM inbox WHERE id = ?', id); },
-  inboxCount: () => sql.exec('SELECT COUNT(*) AS n FROM inbox').one().n,
-  get: (k) => { const r = sql.exec('SELECT v FROM meta WHERE k = ?', k).toArray()[0]; return r ? r.v : null; },
-  set: (k, v) => { sql.exec('INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)', k, String(v)); },
-  del: (k) => { sql.exec('DELETE FROM meta WHERE k = ?', k); },
-  groups: () => sql.exec('SELECT j FROM groups').toArray().map((r) => JSON.parse(r.j)),
-  putGroup: (g) => { sql.exec('INSERT OR REPLACE INTO groups (id, last, j) VALUES (?, ?, ?)', g.id, g.last || g.created || 0, JSON.stringify(g)); },
-  delGroup: (id) => { sql.exec('DELETE FROM groups WHERE id = ?', id); sql.exec('DELETE FROM gmsg WHERE gid = ?', id); },
-  gmsgs: (since) => sql.exec('SELECT j FROM gmsg WHERE ts > ? ORDER BY ts', since).toArray().map((r) => JSON.parse(r.j)),
-  putGmsg: (m) => {
-    sql.exec('INSERT OR REPLACE INTO gmsg (id, gid, ts, j) VALUES (?, ?, ?, ?)', m.id, m.gid, m.ts, JSON.stringify(m));
-    // keep the newest 300 per group
-    sql.exec('DELETE FROM gmsg WHERE gid = ? AND id NOT IN (SELECT id FROM gmsg WHERE gid = ? ORDER BY ts DESC LIMIT 300)', m.gid, m.gid);
-  },
-  trimGmsgs: (before) => { sql.exec('DELETE FROM gmsg WHERE ts < ?', before); },
-});
+// Every query goes through q(), which adds up the rows read and written today. Cloudflare's free plan allows
+// 100,000 rows written and 5 million read a day; /status.json shows where we are. If storage refuses a call
+// (for example the daily limit was reached), the hub keeps running from memory instead of going down.
+export const sqlStore = (sql) => {
+  const meter = { day: '', w: 0, r: 0, fail: 0, err: '' };
+  const roll = () => { const d = new Date().toISOString().slice(0, 10); if (meter.day !== d) Object.assign(meter, { day: d, w: 0, r: 0, fail: 0, err: '' }); };
+  const q = (text, ...binds) => {
+    roll();
+    const cur = sql.exec(text, ...binds), rows = cur.toArray();
+    meter.w += cur.rowsWritten || 0; meter.r += cur.rowsRead || 0;
+    return rows;
+  };
+  const raw = {
+    init() {
+      q('CREATE TABLE IF NOT EXISTS feed (id TEXT PRIMARY KEY, exp INTEGER NOT NULL, j TEXT NOT NULL)');
+      q('CREATE TABLE IF NOT EXISTS bans2 (k TEXT PRIMARY KEY, until INTEGER NOT NULL, strikes INTEGER NOT NULL DEFAULT 0)');
+      q('CREATE TABLE IF NOT EXISTS chat (id TEXT PRIMARY KEY, key TEXT NOT NULL, ts INTEGER NOT NULL, j TEXT NOT NULL)');
+      q('CREATE INDEX IF NOT EXISTS chat_ts ON chat (ts)');
+      q('CREATE TABLE IF NOT EXISTS inbox (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, j TEXT NOT NULL)');
+      q('CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)');
+      q('CREATE TABLE IF NOT EXISTS groups (id TEXT PRIMARY KEY, last INTEGER NOT NULL, j TEXT NOT NULL)');
+      q('CREATE TABLE IF NOT EXISTS gmsg (id TEXT PRIMARY KEY, gid TEXT NOT NULL, ts INTEGER NOT NULL, j TEXT NOT NULL)');
+      q('CREATE INDEX IF NOT EXISTS gmsg_ts ON gmsg (ts)');
+      q('CREATE INDEX IF NOT EXISTS gmsg_gid ON gmsg (gid)');
+    },
+    items: (now) => q('SELECT j FROM feed WHERE exp > ?', now).map((r) => JSON.parse(r.j)),
+    putItem: (it) => { q('INSERT OR REPLACE INTO feed (id, exp, j) VALUES (?, ?, ?)', it.id, it.exp, JSON.stringify(it)); },
+    delItems: (ids) => { for (const id of ids) q('DELETE FROM feed WHERE id = ?', id); },
+    // Outside items used to be saved one row each; they now live in the snapshot, so clear the old copies once.
+    purgeFeed: () => { q("DELETE FROM feed WHERE id NOT LIKE 'drop:%' AND id NOT LIKE 'space:%'"); q("DELETE FROM meta WHERE k = 'lastrun' OR k = 'lastkick' OR k = 'srclog' OR k = 'iss' OR k LIKE 'run:%'"); },
+    bans: (since) => q('SELECT k, until, strikes FROM bans2 WHERE until > ?', since).map((r) => ({ k: r.k, until: r.until, strikes: r.strikes })),
+    putBan: (b) => { q('INSERT OR REPLACE INTO bans2 (k, until, strikes) VALUES (?, ?, ?)', b.k, b.until, b.strikes || 0); },
+    delBan: (k) => { q('DELETE FROM bans2 WHERE k = ?', k); },
+    chat: (since) => q('SELECT j FROM chat WHERE ts > ? ORDER BY ts', since).map((r) => JSON.parse(r.j)),
+    putChat: (m) => { q('INSERT OR REPLACE INTO chat (id, key, ts, j) VALUES (?, ?, ?, ?)', m.id, m.key, m.ts, JSON.stringify(m)); },
+    trimChat: (before) => { q('DELETE FROM chat WHERE ts < ?', before); },
+    inboxAdd: (r) => {
+      q('INSERT INTO inbox (ts, j) VALUES (?, ?)', r.ts, JSON.stringify(r));
+      q('DELETE FROM inbox WHERE id NOT IN (SELECT id FROM inbox ORDER BY id DESC LIMIT 500)');
+    },
+    inboxList: (n) => q('SELECT id, j FROM inbox ORDER BY id DESC LIMIT ?', n).map((r) => ({ id: r.id, ...JSON.parse(r.j) })),
+    inboxDel: (id) => { q('DELETE FROM inbox WHERE id = ?', id); },
+    inboxCount: () => q('SELECT COUNT(*) AS n FROM inbox')[0].n,
+    get: (k) => { const r = q('SELECT v FROM meta WHERE k = ?', k)[0]; return r ? r.v : null; },
+    set: (k, v) => { q('INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)', k, String(v)); },
+    del: (k) => { q('DELETE FROM meta WHERE k = ?', k); },
+    groups: () => q('SELECT j FROM groups').map((r) => JSON.parse(r.j)),
+    putGroup: (g) => { q('INSERT OR REPLACE INTO groups (id, last, j) VALUES (?, ?, ?)', g.id, g.last || g.created || 0, JSON.stringify(g)); },
+    delGroup: (id) => { q('DELETE FROM groups WHERE id = ?', id); q('DELETE FROM gmsg WHERE gid = ?', id); },
+    gmsgs: (since) => q('SELECT j FROM gmsg WHERE ts > ? ORDER BY ts', since).map((r) => JSON.parse(r.j)),
+    putGmsg: (m) => {
+      q('INSERT OR REPLACE INTO gmsg (id, gid, ts, j) VALUES (?, ?, ?, ?)', m.id, m.gid, m.ts, JSON.stringify(m));
+      // keep the newest 300 per group
+      q('DELETE FROM gmsg WHERE gid = ? AND id NOT IN (SELECT id FROM gmsg WHERE gid = ? ORDER BY ts DESC LIMIT 300)', m.gid, m.gid);
+    },
+    trimGmsgs: (before) => { q('DELETE FROM gmsg WHERE ts < ?', before); },
+  };
+  const EMPTY = { items: 1, bans: 1, chat: 1, inboxList: 1, groups: 1, gmsgs: 1 }, out = {};
+  for (const [k, fn] of Object.entries(raw)) {
+    out[k] = (...a) => {
+      try { return fn(...a); } catch (e) {
+        meter.fail++; meter.err = String((e && e.message) || e).slice(0, 160);
+        return EMPTY[k] ? [] : k === 'get' ? null : k === 'inboxCount' ? 0 : undefined;
+      }
+    };
+  }
+  out.meter = () => { roll(); return { ...meter }; };
+  out.meterSet = (m) => { roll(); if (m && m.day === meter.day) { meter.w += +m.w || 0; meter.r += +m.r || 0; } };
+  return out;
+};
 
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 export const sha256 = async (s) => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
@@ -153,7 +180,13 @@ export async function runFeeds(env, now, only) {
 let feedMemo = { at: 0, body: '' };
 async function feed(env) {
   const now = Date.now();
-  if (!feedMemo.body || now - feedMemo.at > 8000) feedMemo = { at: now, body: await hub(env).feed() };
+  if (!feedMemo.body || now - feedMemo.at > 8000) {
+    // If the hub can't answer, show the last globe we have (or an empty one the page retries) instead of an error.
+    try { feedMemo = { at: now, body: await hub(env).feed() }; } catch (e) {
+      console.log('feed unavailable', e && e.message);
+      if (!feedMemo.body) return json({ ts: now, items: [], iss: null, down: true });
+    }
+  }
   return new Response(feedMemo.body, {
     headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=10', 'access-control-allow-origin': '*' },
   });
@@ -214,7 +247,7 @@ export default {
         h.set('x-cc', /^[A-Z]{2}$/.test(cf.country || '') ? cf.country : '');
         return hub(env).fetch(new Request(req, { headers: h }));
       }
-      case '/feed.json': if (ctx && ctx.waitUntil) ctx.waitUntil(kick(env)); return feed(env);
+      case '/feed.json': if (ctx && ctx.waitUntil && Date.now() - feedMemo.at > 8000) ctx.waitUntil(kick(env)); return feed(env);
       case '/status.json':
         try { return json(await hub(env).health()); } catch (e) { return json({ error: String((e && e.message) || e) }, 500); }
       case '/admin/api': return req.method === 'POST' ? admin(req, env) : new Response('Use POST', { status: 405 });

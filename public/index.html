@@ -196,8 +196,15 @@
   .join-card .big { font-size: 46px; line-height: 1; margin: 4px 0 6px; }
 
   /* ---------- overlays ---------- */
-  .overlay { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 20px; background: radial-gradient(90% 60% at 50% 40%, rgba(10,58,92,0.6), rgba(2,11,22,0.9)); }
-  .ocard { width: 100%; max-width: 420px; border-radius: 28px; padding: 24px 20px; max-height: 92dvh; overflow-y: auto; }
+  .overlay { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 20; display: grid; place-items: center; padding: 20px; overflow-y: auto; background: radial-gradient(90% 60% at 50% 40%, rgba(10,58,92,0.6), rgba(2,11,22,0.9)); }
+  .ocard { width: 100%; max-width: 420px; border-radius: 28px; padding: 24px 20px; max-height: 92vh; max-height: 92dvh; overflow-y: auto; }
+  .btn.enter { font-size: 18px; padding: 16px 14px; min-height: 58px; }
+  .fine { text-align: center; font-size: 13px; color: var(--muted); margin: 12px 0 0; }
+  .fine a { color: inherit; text-decoration: underline; }
+  .boot { position: fixed; z-index: 30; left: 12px; right: 12px; bottom: 12px; max-width: 460px; margin: 0 auto; padding: 16px; border-radius: 20px; background: #06283d; color: #fff; border: 1px solid rgba(255,255,255,0.35); font-size: 15px; line-height: 1.45; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+  .boot b { display: block; font-size: 17px; margin-bottom: 6px; }
+  .boot ol { margin: 8px 0 12px; padding-left: 20px; }
+  .boot button { width: 100%; padding: 13px; border-radius: 14px; border: 0; background: #2cc0ee; color: #032033; font-size: 16px; font-weight: 700; }
   .ocard .logo { font-size: 26px; justify-content: center; margin: 0; }
   .tagline { text-align: center; font-size: 16.5px; font-weight: 650; margin: 10px 0 2px; }
   .rules { margin: 14px 0; padding: 0; list-style: none; display: grid; gap: 8px; font-size: 13.5px; color: var(--muted); }
@@ -244,21 +251,25 @@
 <nav class="chips" id="filters" aria-label="Show">
   <button class="chip on" data-f="all">🌍 All <small id="cAll"></small></button>
   <button class="chip" data-f="events">🎉 Events <small id="cEvents"></small></button>
+  <button class="chip" data-f="music">🎵 Music <small id="cMusic"></small></button>
+  <button class="chip" data-f="arts">🎨 Arts <small id="cArts"></small></button>
+  <button class="chip" data-f="sports">🏟️ Sports <small id="cSports"></small></button>
+  <button class="chip" data-f="food">🍜 Food &amp; markets <small id="cFood"></small></button>
+  <button class="chip" data-f="news">📣 News <small id="cNews"></small></button>
+  <button class="chip" data-f="nature">🌋 Earth <small id="cNature"></small></button>
   <button class="chip" data-f="people">💬 People <small id="cPeople"></small></button>
   <button class="chip" data-f="drops">💧 Drops <small id="cDrops"></small></button>
-  <button class="chip" data-f="nature">🌋 Nature <small id="cNature"></small></button>
-  <button class="chip" data-f="spaces">🏠 Spaces <small id="cSpaces"></small></button>
 </nav>
 <div class="banner glass" id="banner" hidden><span id="bannerText"></span><button id="bannerX" aria-label="Dismiss">×</button></div>
 <div class="demo" id="demoNote" hidden>Preview with sample data. The live site uses real feeds.</div>
 <div class="hint" id="hint">Tap anywhere on Earth</div>
 
 <nav class="dock glass" id="dock">
+  <button id="nearBtn"><span>📍</span>Near me</button>
+  <button id="chatBtn"><span>💬</span>Chat</button>
   <button class="main" id="dropBtn"><span>💧</span>Drop</button>
   <button id="meetBtn"><span>👋</span>Meet</button>
-  <button id="nearBtn"><span>📍</span>Near me</button>
   <button id="groupsBtn"><span>👥</span>Groups<i class="badge" id="gBadge" hidden></i></button>
-  <button id="spacesBtn"><span>🏠</span>Spaces</button>
 </nav>
 
 <!-- place card -->
@@ -305,14 +316,14 @@
     <div class="field"><span>Where?</span><div class="where"><b id="dWhere">Your area</b><button class="btn small" id="dMove">Pick on globe</button></div></div>
     <label class="field"><span>Link for tickets or info (optional)</span><input class="input" id="dLink" inputmode="url" placeholder="https://…" maxlength="300"></label>
     <button class="btn primary wide" id="dGo" style="margin-top:14px">💧 Drop it</button>
-    <div class="note">Drops are public and anonymous. Don't post anyone's home address or private info. Want it pushed to the top? <b>Boosts are coming soon.</b></div>
+    <div class="note">Drops are public and anonymous. Don't post anyone's home address or private info.</div>
   </div>
 </section>
 
 <!-- space composer -->
 <section class="sheet glass" id="spaceSheet" aria-label="List a space">
   <div class="grab" data-close="spaceSheet"></div>
-  <div class="head"><div class="flag">🏠</div><div><h2>List your space</h2><div class="sub">Free during launch · shows for 7 days</div></div><button class="icon x" data-close="spaceSheet" aria-label="Close">×</button></div>
+  <div class="head"><div class="flag">🏠</div><div><h2>List your space</h2><div class="sub">Free · shows for 7 days</div></div><button class="icon x" data-close="spaceSheet" aria-label="Close">×</button></div>
   <div class="body">
     <label class="field"><span>Name</span><input class="input" id="sName" maxlength="60" placeholder="Canyon Road Studio"></label>
     <div class="field"><span>Type</span><div class="opts" id="sKinds"></div></div>
@@ -324,7 +335,7 @@
     <div class="field"><span>Where?</span><div class="where"><b id="sWhere">Your area</b><button class="btn small" id="sMove">Pick on globe</button></div></div>
     <label class="field"><span>Booking link: your site, Instagram, calendar (optional)</span><input class="input" id="sLink" inputmode="url" placeholder="https://…" maxlength="300"></label>
     <button class="btn primary wide" id="sGo" style="margin-top:14px">List it</button>
-    <div class="soon">💳 <span>Bookings, ticket sales and payments in DRIP DROP are <b>coming soon</b>. For now, people reach you through your link or the space's chat.</span></div>
+    <div class="note">People reach you through your link or the space's chat.</div>
   </div>
 </section>
 
@@ -449,7 +460,6 @@
     <button class="btn primary wide" id="spNew">＋ List your space (free)</button>
     <div class="opts" id="spKinds" style="margin-top:12px"></div>
     <ul class="list" id="spList"></ul>
-    <div class="soon">💳 <span>Booking, ticketing and payments are <b>coming soon</b>, along with DRIP DROP VIP.</span></div>
   </div>
 </section>
 
@@ -485,20 +495,19 @@
   </div>
 </div>
 
-<!-- first visit -->
+<!-- first visit: one tap to get in -->
 <div class="overlay" id="gate" hidden>
   <div class="ocard glass">
     <div class="logo"><svg width="30" height="30"><use href="#drop"/></svg><span>DRIP DROP</span></div>
-    <p class="tagline">Watch the whole planet live.<br>Drop what's happening. Meet people anywhere.</p>
+    <p class="tagline">See what's happening around you and around the world, and chat with the people there.</p>
     <ul class="rules">
-      <li>Free and anonymous: no sign-up, no profile</li>
-      <li>Make group chats with friends, then meet other crews</li>
-      <li>Place chats fade after 30 minutes, drops after 24 hours</li>
-      <li>No links, socials or phone numbers in chat</li>
-      <li>Be kind. Three reports and you're out for a while.</li>
+      <li>Free. No sign-up, no profile, no app to install.</li>
+      <li>Tap any place to see what's going on and join its chat</li>
+      <li>Start a group chat with your friends and family</li>
+      <li>Be kind. No links or phone numbers in chat.</li>
     </ul>
-    <label class="check"><input type="checkbox" id="ageOk"> <span>I'm 18 or older and I agree to the <a href="terms.html" target="_blank" rel="noopener">Terms</a> and <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.</span></label>
-    <button class="btn primary wide" id="enterBtn" disabled>Dive in</button>
+    <button class="btn primary wide enter" id="enterBtn">I'm 18 or older · Enter</button>
+    <p class="fine">Adults only. By entering you agree to the <a href="terms.html" target="_blank" rel="noopener">Terms</a> and <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.</p>
   </div>
 </div>
 
@@ -512,6 +521,25 @@
 
 <div class="toast glass" id="toast" role="status" aria-live="polite"></div>
 
+<!-- shows only if the app has not started after a while (old browser, blocked scripts, very slow connection) -->
+<div class="boot" id="bootHelp" hidden>
+  <b>Still loading…</b>
+  If nothing shows up in a few more seconds:
+  <ol><li>Tap Reload below.</li><li>Open this link in Safari or Chrome instead of inside another app.</li><li>Update your phone's browser if it is a few years old.</li></ol>
+  <button id="bootReload">Reload</button>
+</div>
+<script>
+// Plain script on purpose: it runs on browsers too old for the app itself, so people see help instead of a blank page.
+(function () {
+  if (!Element.prototype.replaceChildren) {
+    Element.prototype.replaceChildren = function () { while (this.lastChild) this.removeChild(this.lastChild); if (arguments.length) this.append.apply(this, arguments); };
+  }
+  window.__ddBoot = 0;
+  var box = document.getElementById('bootHelp');
+  document.getElementById('bootReload').onclick = function () { location.reload(); };
+  setTimeout(function () { if (!window.__ddBoot && box) box.hidden = false; }, 12000);
+})();
+</script>
 <script src="https://cdn.jsdelivr.net/npm/globe.gl@2/dist/globe.gl.min.js"></script>
 <script type="module" src="app.js"></script>
 </body>

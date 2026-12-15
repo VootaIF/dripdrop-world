@@ -31,8 +31,11 @@ export function sqlFor(db) {
   return {
     exec(q, ...binds) {
       const st = db.prepare(q);
-      const rows = /^\s*select/i.test(q) ? st.all(...binds) : (st.run(...binds), []);
+      const sel = /^\s*select/i.test(q);
+      const rows = sel ? st.all(...binds) : [];
+      const changes = sel ? 0 : Number(st.run(...binds).changes) || 0;
       return {
+        rowsRead: rows.length, rowsWritten: /^\s*(insert|delete|update)/i.test(q) ? changes : 0,
         toArray: () => rows,
         one: () => { if (rows.length !== 1) throw new Error('one() got ' + rows.length + ' rows'); return rows[0]; },
         [Symbol.iterator]: () => rows[Symbol.iterator](),

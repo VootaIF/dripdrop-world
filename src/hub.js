@@ -34,6 +34,12 @@ export const LIMITS = {
 // 1st, 2nd, 3rd+ removal: how long the device and (shorter, since phones share addresses) the network stay out.
 const BAN_DEV = [2 * H, 24 * H, 7 * D], BAN_IP = [15 * M, 2 * H, 24 * H];
 const PRIVATE = ['dev', 'ip', 'goers'];
+// Storage is billed by rows written (free plan: 100,000 a day), so only what people make themselves (drops, spaces,
+// chats, groups) is saved row by row. Everything pulled from outside sources lives in memory and is saved as one
+// snapshot every few minutes; so is the feed job's bookkeeping.
+const SNAP_EVERY = 10 * M, SNAP_CHARS = 200e3, WRITE_BUDGET = 80e3;
+const isUser = (it) => it.src === 'drop' || it.src === 'space';
+const userId = (id) => /^(drop|space):/.test(id);
 
 const str = (v, n) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n) : '');
 const okAt = (a) => Array.isArray(a) && a.length === 2 && a.every((x) => typeof x === 'number' && isFinite(x)) && Math.abs(a[0]) <= 85 && Math.abs(a[1]) <= 180;
@@ -46,6 +52,7 @@ export class HubCore {
     this.clients = new Map(); this.rooms = new Map(); this.items = new Map(); this.queue = [];
     this.bans = new Map(); this.reports = new Map(); this.itemReports = new Map(); this.noPair = new Set();
     this.seq = 0; this.lastStats = ''; this.feedCache = null; this.feedAt = 0; this.dirty = true; this.repLog = [];
+    this.vol = { lastrun: 0, lastkick: 0, run: {}, srclog: {} }; this.snapAt = 0; this.snapDirty = false;
     this.gInit();
   }
 
@@ -53,12 +60,58 @@ export class HubCore {
     const st = this.store, now = this.now();
     st.init();
     for (const it of st.items(now)) this.items.set(it.id, it);
+    this.loadSnap(now);
     for (const b of st.bans(now - 30 * D)) this.bans.set(b.k, b);
     for (const m of st.chat(now - LIMITS.histAge)) this.room(m.key).hist.push(m);
     for (const r of this.rooms.values()) r.hist.sort((a, b) => a.ts - b.ts).splice(0, Math.max(0, r.hist.length - LIMITS.hist));
     try { this.repLog = JSON.parse(st.get('replog') || '[]'); } catch { this.repLog = []; }
     this.gLoad(now);
   }
+
+  /** Bring back the last snapshot of outside items and the feed job's bookkeeping. */
+  loadSnap(now) {
+    const st = this.store;
+    try {
+      const n = Math.min(60, +(st.get('snap:n') || 0));
+      for (let i = 0; i < n; i++) {
+        let list = [];
+        try { list = JSON.parse(st.get('snap:' + i) || '[]'); } catch { list = []; }
+        for (const it of list) if (it && it.id && it.exp > now && !this.items.has(it.id)) this.items.set(it.id, it);
+      }
+      const v = JSON.parse(st.get('vol') || 'null');
+      if (v && typeof v === 'object') {
+        this.vol = { lastrun: +v.lastrun || 0, lastkick: +v.lastkick || 0, run: v.run || {}, srclog: v.srclog || {}, iss: v.iss || null };
+        if (v.meter && st.meterSet) st.meterSet(v.meter);
+      }
+      this.snapAt = +(st.get('snap:at') || 0);
+      if (!this.vol.iss) { const old = JSON.parse(st.get('iss') || 'null'); if (old && old.l1 && old.l2) this.vol.iss = old; }
+    } catch { /* start fresh: the feed job refills the globe within minutes */ }
+  }
+  /** Save outside items and bookkeeping in a few big rows (not one row each). Runs at most every 10 minutes. */
+  snapshot(now = this.now(), force = false) {
+    if (!force && (!this.snapDirty || now - this.snapAt < SNAP_EVERY)) return false;
+    this.snapAt = now;
+    const st = this.store, used = st.meter ? st.meter() : null;
+    if (used && used.w > WRITE_BUDGET) return false; // nearly out of today's free writes: keep them for chats and drops
+    const chunks = [];
+    let cur = [], size = 0;
+    for (const it of this.items.values()) {
+      if (isUser(it) || it.exp <= now) continue;
+      const j = JSON.stringify(it);
+      if (cur.length && size + j.length > SNAP_CHARS) { chunks.push('[' + cur.join(',') + ']'); cur = []; size = 0; }
+      cur.push(j); size += j.length + 1;
+    }
+    if (cur.length) chunks.push('[' + cur.join(',') + ']');
+    chunks.slice(0, 60).forEach((c, i) => st.set('snap:' + i, c));
+    st.set('snap:n', Math.min(60, chunks.length));
+    st.set('snap:at', now);
+    st.set('vol', JSON.stringify({ ...this.vol, meter: used }));
+    if (st.get('feedv') !== '2') { if (st.purgeFeed) st.purgeFeed(); st.set('feedv', '2'); } // one-time: drop old per-row copies
+    this.snapDirty = false;
+    return true;
+  }
+  /** Save one item: people's own posts go to their own row right away, outside items wait for the snapshot. */
+  save(it) { if (isUser(it)) this.store.putItem(it); else this.snapDirty = true; this.dirty = true; }
 
   /* --------------------------------------------------------- connections */
   connect(sock, meta = {}) {
@@ -359,7 +412,7 @@ export class HubCore {
     const set = new Set(it.goers || []);
     if (set.has(c.dev)) set.delete(c.dev); else set.add(c.dev);
     it.goers = [...set].slice(-5000); it.going = it.goers.length; it.u = now;
-    this.store.putItem(it); this.dirty = true;
+    this.save(it);
     this.broadcast({ t: 'items', items: [this.pub(it)] });
   }
   reportItem(c, id, now) {
@@ -400,22 +453,29 @@ export class HubCore {
       if (old && old.title === it.title && old.start === it.start && old.exp === it.exp && old.text === it.text) continue;
       const next = old ? { ...it, ts: old.ts, u: now, going: old.going, goers: old.goers } : { ...it, u: now };
       this.items.set(it.id, next);
-      this.store.putItem(next);
+      this.save(next);
       fresh.push(next);
     }
     if (fresh.length) this.dirty = true;
     const gone = this.trim(now);
     const out = fresh.filter((it) => !gone.has(it.id));
     if (out.length) this.broadcast({ t: 'items', items: out.map((it) => this.pub(it)) });
-    if (report) this.store.set('srclog', JSON.stringify({ ...this.srclog(), ...report }));
+    if (report) { this.vol.srclog = { ...this.vol.srclog, ...report }; this.snapDirty = true; }
+    this.snapshot(now);
     return { fresh: out.length, total: this.items.size };
   }
-  srclog() { try { return JSON.parse(this.store.get('srclog') || '{}'); } catch { return {}; } }
+  srclog() { return this.vol.srclog || {}; }
   remove(ids) {
     const gone = ids.filter((id) => this.items.delete(id));
     if (!gone.length) return;
-    this.store.delItems(gone); this.dirty = true;
+    this.dropRows(gone);
     this.broadcast({ t: 'gone', ids: gone });
+  }
+  dropRows(ids) {
+    const rows = ids.filter(userId);
+    if (rows.length) this.store.delItems(rows);
+    if (rows.length < ids.length) this.snapDirty = true;
+    this.dirty = true;
   }
   /** Drop expired items, keep posts spread out (at most N per place), and cap the total. */
   trim(now) {
@@ -438,7 +498,7 @@ export class HubCore {
     if (gone.size) {
       const ids = [...gone];
       ids.forEach((id) => this.items.delete(id));
-      this.store.delItems(ids); this.dirty = true;
+      this.dropRows(ids);
       this.broadcast({ t: 'gone', ids });
     }
     return gone;
@@ -449,9 +509,7 @@ export class HubCore {
     if (this.feedCache && (!this.dirty || now - this.feedAt < 10e3)) return this.feedCache;
     const rank = (it) => (it.src === 'drop' || it.src === 'space' ? 0 : 1) * 1e13 + Math.abs((it.start || it.ts) - now);
     const items = [...this.items.values()].filter((it) => it.exp > now).sort((a, b) => rank(a) - rank(b)).slice(0, LIMITS.feedMax).map((it) => this.pub(it));
-    let iss = null;
-    try { iss = JSON.parse(this.store.get('iss') || 'null'); } catch { iss = null; }
-    this.feedCache = JSON.stringify({ ts: now, items, iss });
+    this.feedCache = JSON.stringify({ ts: now, items, iss: this.vol.iss || null });
     this.feedAt = now; this.dirty = false;
     return this.feedCache;
   }
@@ -486,36 +544,37 @@ export class HubCore {
   due(schedule, max) {
     const now = this.now(), late = [];
     for (const [name, every] of Object.entries(schedule)) {
-      const last = +(this.store.get('run:' + name) || 0);
+      const last = +(this.vol.run[name] || 0);
       if (now - last >= every) late.push([name, (now - last) / every]);
     }
     late.sort((a, b) => b[1] - a[1]);
     const pick = late.slice(0, max).map((x) => x[0]);
-    for (const n of pick) this.store.set('run:' + n, String(now));
+    for (const n of pick) this.vol.run[n] = now;
     return pick;
   }
-  plan(schedule, max) { this.store.set('lastrun', String(this.now())); return { due: this.due(schedule, max), keys: this.keys() }; }
+  plan(schedule, max) { this.vol.lastrun = this.now(); return { due: this.due(schedule, max), keys: this.keys() }; }
   /** A visitor arrived: true if the feed job hasn't run for a while (cron late or not started yet), so run it now. */
   kick(staleMs = 70e3) {
-    const now = this.now(), last = Math.max(+(this.store.get('lastrun') || 0), +(this.store.get('lastkick') || 0));
+    const now = this.now(), last = Math.max(this.vol.lastrun || 0, this.vol.lastkick || 0);
     if (now - last < staleMs) return false;
-    this.store.set('lastkick', String(now));
+    this.vol.lastkick = now;
     return true;
   }
   /** Public health check: which sources ran when, and how many things are on the globe. No private data. */
   status() {
     const bySrc = {};
     for (const it of this.items.values()) bySrc[it.src] = (bySrc[it.src] || 0) + 1;
-    return { lastRun: +(this.store.get('lastrun') || 0), people: this.stats().people, total: this.items.size, items: bySrc, sources: this.srclog() };
+    return { lastRun: this.vol.lastrun || 0, people: this.stats().people, total: this.items.size, items: bySrc, sources: this.srclog(),
+      saved: this.snapAt, storage: this.store.meter ? this.store.meter() : null };
   }
   /** A source failed: try it again in `delay` instead of waiting a full interval. */
-  retrySoon(name, every, delay) { this.store.set('run:' + name, String(this.now() - every + delay)); }
+  retrySoon(name, every, delay) { this.vol.run[name] = this.now() - every + delay; }
   keys() {
     const out = {};
     for (const k of ['TICKETMASTER_KEY', 'SEATGEEK_CLIENT_ID']) { const v = this.store.get('key:' + k); if (v) out[k] = v; }
     return out;
   }
-  setIss(tle) { if (tle && tle.l1 && tle.l2) { this.store.set('iss', JSON.stringify(tle)); this.dirty = true; } }
+  setIss(tle) { if (tle && tle.l1 && tle.l2) { this.vol.iss = { l1: String(tle.l1), l2: String(tle.l2) }; this.dirty = true; this.snapDirty = true; } }
 
   /* --------------------------------------------------------------- admin */
   admin(op, a = {}) {
@@ -558,7 +617,7 @@ export class HubCore {
         }
         return { ok: true, keys: Object.fromEntries(['TICKETMASTER_KEY', 'SEATGEEK_CLIENT_ID'].map((k) => [k, !!this.store.get('key:' + k)])) };
       }
-      case 'rerun': { const n = str(a.name, 30); this.store.del('run:' + n); return { ok: true }; }
+      case 'rerun': { const n = str(a.name, 30); delete this.vol.run[n]; return { ok: true }; }
       case 'groups': {
         const online = this.onlineDevs();
         return { groups: [...this.groups.values()].sort((x, y) => (y.last || 0) - (x.last || 0)).slice(0, 300).map((g) => ({ id: g.id, kind: g.kind, name: g.name,
@@ -585,15 +644,18 @@ export function memoryStore() {
   const items = new Map(), bans = new Map(), chat = new Map(), meta = new Map(), inbox = [], groups = new Map(), gmsg = new Map();
   const clone = (o) => JSON.parse(JSON.stringify(o));
   let seq = 0;
+  const writes = { n: 0 }; // tests count these to keep the feed job cheap
   return {
     init() {}, items: (now) => [...items.values()].filter((i) => i.exp > now).map((i) => JSON.parse(JSON.stringify(i))),
-    putItem: (it) => items.set(it.id, JSON.parse(JSON.stringify(it))), delItems: (ids) => ids.forEach((i) => items.delete(i)),
+    putItem: (it) => { items.set(it.id, JSON.parse(JSON.stringify(it))); writes.n++; }, delItems: (ids) => ids.forEach((i) => { items.delete(i); writes.n++; }),
+    purgeFeed: () => { for (const k of [...items.keys()]) if (!/^(drop|space):/.test(k)) items.delete(k); },
+    writes,
     bans: (now) => [...bans.values()].filter((b) => b.until > now), putBan: (b) => bans.set(b.k, { ...b }), delBan: (k) => bans.delete(k),
     chat: (since) => [...chat.values()].filter((m) => m.ts > since), putChat: (m) => chat.set(m.id, { ...m }),
     trimChat: (before) => { for (const [k, m] of chat) if (m.ts < before) chat.delete(k); },
     inboxAdd: (r) => { inbox.push({ id: ++seq, ...r }); if (inbox.length > 500) inbox.shift(); }, inboxList: (n) => inbox.slice(-n).reverse(),
     inboxDel: (id) => { const i = inbox.findIndex((r) => r.id === id); if (i >= 0) inbox.splice(i, 1); }, inboxCount: () => inbox.length,
-    get: (k) => (meta.has(k) ? meta.get(k) : null), set: (k, v) => meta.set(k, String(v)), del: (k) => meta.delete(k),
+    get: (k) => (meta.has(k) ? meta.get(k) : null), set: (k, v) => { meta.set(k, String(v)); writes.n++; }, del: (k) => meta.delete(k),
     groups: () => [...groups.values()].map(clone), putGroup: (g) => groups.set(g.id, clone(g)),
     delGroup: (id) => { groups.delete(id); for (const [k, m] of gmsg) if (m.gid === id) gmsg.delete(k); },
     gmsgs: (since) => [...gmsg.values()].filter((m) => m.ts > since).map(clone), putGmsg: (m) => gmsg.set(m.id, clone(m)),

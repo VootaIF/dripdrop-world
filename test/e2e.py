@@ -46,20 +46,29 @@ async def main():
 
         # first visit: the 18+ gate
         check('gate shows on first visit', await page.is_visible('#gate'))
-        check('dive in is disabled until 18+ box is ticked', await page.is_disabled('#enterBtn'))
+        check('one tap gets you in: the enter button is ready and says 18 or older', (not await page.is_disabled('#enterBtn')) and '18' in await page.text_content('#enterBtn'))
+        gate_fit = await page.evaluate('(() => { const r = document.querySelector("#enterBtn").getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && r.height >= 48 })()')
+        check('enter button is big and on screen', gate_fit)
         await page.screenshot(path=str(SHOTS / '01_gate.png'))
-        await page.check('#ageOk')
         await page.click('#enterBtn')
         check('gate closes', not await page.is_visible('#gate'))
-        await page.wait_for_timeout(1500)
+        await page.wait_for_timeout(2600)
+        check('your area opens first', await page.is_visible('#placeSheet.show') and 'Within 100 miles' in await page.text_content('#pName'), await page.text_content('#pName'))
+        await page.screenshot(path=str(SHOTS / '01b_area_first.png'))
+        check('the help box for old browsers stays hidden when the app starts', not await page.is_visible('#bootHelp'))
+        check('no paid features on screen', not await page.evaluate('/VIP|coming soon|Boost/i.test(document.body.innerText)'))
+        await page.click('#placeSheet [data-close="placeSheet"]')
+        await page.wait_for_timeout(400)
 
         # the live globe
         st = await page.evaluate('(() => { const s = window.__dd.S; return { items: s.items.size, live: s.live } })()')
         check('feed loaded', st['items'] > 150, st)
         check('connected to the hub', st['live'], st)
         layers = await page.evaluate('(() => { const g = document.querySelector("#globe"); return null })()')
-        counts = await page.evaluate('(() => ({ all: document.querySelector("#cAll").textContent, drops: document.querySelector("#cDrops").textContent, spaces: document.querySelector("#cSpaces").textContent }))()')
-        check('filter chips show counts', counts['all'] != '' and counts['drops'] != '' and counts['spaces'] != '', counts)
+        counts = await page.evaluate('(() => ({ all: document.querySelector("#cAll").textContent, drops: document.querySelector("#cDrops").textContent, music: document.querySelector("#cMusic").textContent, nature: document.querySelector("#cNature").textContent }))()')
+        check('category chips show counts', counts['all'] != '' and counts['drops'] != '' and counts['music'] != '' and counts['nature'] != '', counts)
+        dock = await page.eval_on_selector_all('#dock button', 'els => els.map(e => e.textContent.trim())')
+        check('dock is near me, chat, drop, meet, groups', len(dock) == 5 and 'Near me' in dock[0] and 'Chat' in dock[1] and 'Drop' in dock[2], dock)
         t1 = await page.text_content('#tickText')
         await page.wait_for_timeout(5000)
         t2 = await page.text_content('#tickText')
@@ -171,8 +180,17 @@ async def main():
         check('picking a spot reopens the composer with that place', 'Paris' in await page.text_content('#dWhere'))
         await page.click('#dropSheet [data-close="dropSheet"]')
 
-        # spaces
-        await page.click('#spacesBtn')
+        # chat button goes straight to your city's chat
+        await page.click('#chatBtn')
+        await page.wait_for_timeout(600)
+        check('chat button opens your city chat', await page.is_visible('#chat.show') and 'Santa Fe' in await page.text_content('#chat .p-title'), await page.text_content('#chat .p-title'))
+        await page.click('#chBack')
+        await page.wait_for_timeout(300)
+
+        # spaces (from the menu)
+        await page.click('#menuBtn')
+        await page.wait_for_timeout(300)
+        await page.click('[data-m="spaces"]')
         await page.wait_for_timeout(400)
         n_sp = await page.eval_on_selector_all('#spList .card', 'els => els.length')
         check('spaces list shows listings', n_sp >= 4, n_sp)
@@ -196,6 +214,10 @@ async def main():
         await page.wait_for_timeout(2800)
         only_nature = await page.evaluate('(() => { const v = [...window.__dd.S.items.values()]; return v.filter(i => ["quake","fire","storm","flood","volcano","ice","nature"].includes(i.kind)).length })()')
         check('nature filter has items', only_nature > 10, only_nature)
+        await page.click('#filters [data-f="music"]')
+        await page.wait_for_timeout(400)
+        shown = await page.evaluate('(() => { const d = window.__dd; return { filter: d.S.filter, music: [...d.S.items.values()].filter(i => i.kind === "music").length } })()')
+        check('music category filters the globe', shown['filter'] == 'music' and shown['music'] > 0, shown)
         await page.click('#filters [data-f="all"]')
 
         # near me
@@ -221,6 +243,18 @@ async def main():
         await page.click('#cGo')
         await page.wait_for_timeout(400)
         check('contact message sent', 'Sent' in await page.text_content('#toast'))
+
+        # a small, older phone with big text: the way in still fits and works
+        small = await b.new_context(viewport={'width': 320, 'height': 480}, device_scale_factor=2, is_mobile=True, has_touch=True)
+        await small.route('https://cdn.jsdelivr.net/**', route_cdn)
+        ps = await small.new_page()
+        await ps.goto(base)
+        await ps.add_style_tag(content='html { font-size: 130%; } .ocard, .ocard * { font-size: 19px !important; }')
+        await ps.wait_for_timeout(600)
+        await ps.screenshot(path=str(SHOTS / '01c_gate_small_big_text.png'))
+        await ps.click('#enterBtn')
+        check('small phone with big text can still get in', not await ps.is_visible('#gate'))
+        await small.close()
 
         # deep link to a room, as shared on X; the gate is remembered
         p2 = await ctx.new_page()
