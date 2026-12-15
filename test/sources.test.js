@@ -35,6 +35,26 @@ test('mastodon: respects opt-outs and content warnings, city hashtags place post
   assert.deepEqual(city.map((i) => i.place).sort(), ['Amsterdam', 'Berlin']);
 });
 
+test('mastodon: a server that asks for sign-in is skipped for the next one; other errors still show', async () => {
+  const real = globalThis.fetch, asked = [];
+  const run = (badStatus) => {
+    globalThis.fetch = async (url) => {
+      asked.push(new URL(url).host);
+      return url.includes('a.example') ? new Response('{"error":"This method requires an authenticated user"}', { status: badStatus })
+        : new Response(fx('mastodon.json'), { status: 200, headers: { 'content-type': 'application/json' } });
+    };
+    return S.fetchers.mastodon({ env: { MASTODON_INSTANCES: 'a.example,b.example' }, minute: 0, now: NOW });
+  };
+  try {
+    const out = await run(422);
+    assert.deepEqual(asked, ['a.example', 'b.example']);
+    assert.ok(out.length > 0, 'items come from the second server');
+    asked.length = 0;
+    await assert.rejects(run(500), /a\.example.* -> 500/);
+    assert.deepEqual(asked, ['a.example'], 'a server error is reported, not retried elsewhere');
+  } finally { globalThis.fetch = real; }
+});
+
 test('usgs, eonet, gdacs', () => {
   const q = S.normUSGS(j('usgs.json'), NOW);
   assert.equal(q.length, 2);

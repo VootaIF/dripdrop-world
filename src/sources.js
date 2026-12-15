@@ -303,9 +303,16 @@ export const fetchers = {
     return out;
   },
   async mastodon(ctx) {
-    const insts = String(ctx.env.MASTODON_INSTANCES || 'mastodon.social,mas.to,mstdn.social').split(',').map((x) => x.trim()).filter(Boolean);
+    // mstdn.social is left out: it only shows hashtags to signed-in users (it answered 422).
+    const insts = String(ctx.env.MASTODON_INSTANCES || 'mastodon.social,mas.to').split(',').map((x) => x.trim()).filter(Boolean);
     const { inst, tag, city } = mastoPlan(ctx.minute, insts);
-    return normMastodon(await getJSON(`https://${inst}/api/v1/timelines/tag/${encodeURIComponent(tag)}?limit=40`), ctx.now, city);
+    // If a server starts asking for sign-in (401, 403 or 422), read the same hashtag from the next one instead.
+    let last;
+    for (const host of [inst, ...insts.filter((x) => x !== inst)]) {
+      try { return normMastodon(await getJSON(`https://${host}/api/v1/timelines/tag/${encodeURIComponent(tag)}?limit=40`), ctx.now, city); }
+      catch (e) { last = e; if (![401, 403, 422].includes(e && e.status)) throw e; }
+    }
+    throw last;
   },
   usgs: async (ctx) => normUSGS(await getJSON('https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson'), ctx.now),
   eonet: async (ctx) => normEONET(await getJSON('https://eonet.gsfc.nasa.gov/api/v3/events?status=open&days=60&limit=300'), ctx.now),
