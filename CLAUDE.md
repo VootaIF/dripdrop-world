@@ -42,7 +42,13 @@ keep explanations plain, make the change, test it, ship it.
   Things happening last 24 hours; posts about a place (restaurant, club, park, business, place) last 7 days.
 - Look: stylized water, not satellite photo. The globe's colors come from the shader in `setupDayNight`
   (`WATER_GLSL`); the backdrop is the CSS `.sea` layer. Check any change to either on the real globe (step 3 above).
-- Heat map has two modes: "now" (what is on the globe) and "all time" (a running count per 1-degree square kept by
+- Style rules (Dec 14 2026 polish): use the tokens in `:root` of `public/index.html` (`--fs-*` type scale, `--r-*` corners,
+  `--ease` with `--t-fast/med/slow`, `--water` for anything primary, `--ctl` for plain controls, dark navy `--glass`).
+  Nothing people tap is under 44 px; no text under 12 px. The `.boot` help box stays plain CSS on purpose.
+- Speed rules: no `backdrop-filter` on small always-visible pieces (only big cards, and never under `html.lite`);
+  animate only transform and opacity; `draw()` rebuilds a globe layer only when its signature changed; the globe pauses
+  behind full-screen panels on phones; slow phones switch themselves to `html.lite` (`watchFrames`).
+- Heat map (labelled "Busiest" in the app) has two modes: "now" (what is on the globe) and "all time" (a running count per 1-degree square kept by
   the server in `heat`, saved inside the 10-minute snapshot; counting began Dec 15, 2026 UTC).
 - Money comes later (Jeffrey, Dec 14 2026): promoted events that glow hotter, premium, a per-ticket fee. Build none
   of it until he asks; anything paid must be labeled as promoted.
