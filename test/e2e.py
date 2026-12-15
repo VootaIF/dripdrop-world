@@ -90,7 +90,7 @@ async def main():
         n_items = await page.eval_on_selector_all('#pList .card', 'els => els.length')
         check('place card lists what is happening there', n_items >= 3, n_items)
         first = await page.text_content('#pList .card .t')
-        check('drops and spaces come first', 'Rooftop' in first or 'Canyon Road' in first, first)
+        check('drops come first', (await page.text_content('#pList .card .tag')) == 'Drop', first)
         await page.screenshot(path=str(SHOTS / '03_place.png'))
 
         # open an item

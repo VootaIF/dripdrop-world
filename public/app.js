@@ -121,6 +121,7 @@ function roomTitle(key) {
 function share(title, url) {
   const text = `${title} · DRIP DROP: watch the whole planet live`;
   if (navigator.share) { navigator.share({ title: 'DRIP DROP', text, url }).catch(() => {}); return; }
+  if (navigator.clipboard) { navigator.clipboard.writeText(url).then(() => toast('Link copied! Paste it in a text, email or post.'), () => {}); return; }
   window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`, '_blank', 'noopener');
 }
 const linkFor = (q) => location.origin + location.pathname + '?' + q;
@@ -256,11 +257,12 @@ let idleT;
 function idle() {
   const c = globe && globe.controls();
   if (c) c.autoRotate = false;
-  $('hint').classList.add('gone');
+  if (store.get('dd.tap') || !globe) $('hint').classList.add('gone');
   clearTimeout(idleT);
   idleT = setTimeout(() => { if (c && !document.body.classList.contains('sheet-open') && !document.querySelector('.panel.show')) c.autoRotate = true; }, 45e3);
 }
 function tapAt(lat, lng) {
+  store.set('dd.tap', '1'); $('hint').classList.add('gone');
   S.taps.push({ lat, lng, until: Date.now() + 1400 });
   drawRings();
   if (S.picking) {
@@ -427,7 +429,7 @@ async function loadFeed() {
     addItems(j.items, false);
     S.hydrated = true;
     // the newest things go first on the ticker, and a few ripple in so the world looks awake from the start
-    const newest = [...S.items.values()].sort((a, b) => (b.start || b.ts) - (a.start || a.ts)).filter((it) => (it.start || it.ts) <= Date.now() + 5 * M);
+    const newest = [...S.items.values()].sort((a, b) => (b.start || b.ts) - (a.start || a.ts)).filter((it) => it.src !== 'space' && (it.start || it.ts) <= Date.now() + 5 * M);
     S.tickQ = newest.slice(0, 60).map((it) => it.id);
     newest.slice(0, 12).forEach((it, i) => setTimeout(() => { S.recent.push({ id: it.id, at: Date.now() }); drawRings(); }, 600 + i * 450));
     tick(true);
@@ -503,7 +505,7 @@ function placeItems() {
     const d = miles(s.lat, s.lng, it.lat, it.lng);
     if (d <= s.radius) out.push([it, d]);
   }
-  const score = ([it]) => (it.src === 'drop' || it.src === 'space' ? 0 : 1e13) + (it.start && it.start > now - H && it.src !== 'bluesky' && it.src !== 'mastodon' ? Math.abs(it.start - now) : now - (it.start || it.ts) + 1e11);
+  const score = ([it]) => (it.src === 'drop' ? 0 : it.src === 'space' ? 2e13 : 1e13) + (it.start && it.start > now - H && it.src !== 'bluesky' && it.src !== 'mastodon' ? Math.abs(it.start - now) : now - (it.start || it.ts) + 1e11);
   return out.sort((a, b) => score(a) - score(b)).map((x) => x[0]);
 }
 function renderPlace() {
@@ -523,7 +525,7 @@ function renderTiers() {
     const b = document.createElement('button');
     const n = S.roomN.get(r.key) || 0;
     b.className = 'chip' + (i === S.tier ? ' on' : '');
-    b.textContent = `${r.tier}${r.tier === 'World' || r.tier === 'Spot' ? '' : ': ' + roomTitle(r.key).replace(/^\S+\s/, '')}${n ? ' · ' + n : ''}`;
+    b.textContent = `${r.tier}: ${r.tier === 'World' ? 'everyone' : r.tier === 'Spot' ? 'right here' : roomTitle(r.key).replace(/^\S+\s/, '')}${n ? ' · ' + n + ' chatting' : ''}`;
     b.onclick = () => { S.tier = i; renderTiers(); };
     return b;
   }));
@@ -533,8 +535,8 @@ function renderTiers() {
 function itemCard(it) {
   const li = document.createElement('li'), b = document.createElement('button'), k = kindOf(it), d = distText(it);
   b.className = 'card';
-  const tag = it.src === 'drop' ? '<span class="tag drop">Drop</span>' : it.src === 'space' ? '<span class="tag space">Space</span>' : `<span class="tag">${esc(SRC[it.src] || it.src)}</span>`;
-  b.innerHTML = `<span class="k">${k.icon}</span><span style="min-width:0;flex:1"><span class="t">${esc(it.title)}</span><span class="m">${tag}<span>${esc(whenText(it))}</span>${it.place ? `<span>· ${esc(it.place)}</span>` : ''}${d != null && d < 3000 ? `<span>· ${nf.format(d)} mi</span>` : ''}${it.going ? `<span>· 🙋 ${it.going}</span>` : ''}${it.price ? `<span>· ${esc(it.price)}</span>` : ''}</span></span>`;
+  const tag = it.src === 'drop' ? '<span class="tag drop">Drop</span>' : it.src === 'space' ? '<span class="tag space">Space</span>' : `<span class="tag">${esc(k.label)}</span>`;
+  b.innerHTML = `<span class="k">${k.icon}</span><span style="min-width:0;flex:1"><span class="t">${esc(it.title)}</span><span class="m">${tag}<span>${esc(whenText(it))}</span>${it.place ? `<span>· ${esc(it.place)}</span>` : ''}${d != null && d < 3000 ? `<span>· ${nf.format(d)} mi</span>` : ''}${it.going ? `<span>· 🙋 ${it.going}</span>` : ''}${it.price ? `<span>· ${esc(it.price)}</span>` : ''}${it.src === 'drop' || it.src === 'space' ? '' : `<span>· via ${esc(SRC[it.src] || it.src)}</span>`}</span></span>`;
   b.onclick = () => openItem(it);
   li.append(b);
   return li;
@@ -543,7 +545,10 @@ function renderPlaceList(list) {
   list = list || placeItems();
   const ul = $('pList');
   if (!list.length) {
-    ul.innerHTML = `<li class="empty">Nothing on the map here yet.<br>Be the first: drop what's happening, or join the chat.</li>`;
+    const hot = hotPlaces(visible())[0];
+    ul.innerHTML = `<li class="empty">Quiet around here right now.<br>Be the first: tap <b>💧 Drop here</b> to put something on the map, or say hi in the chat.`
+      + (hot ? `<br><button class="btn small" id="pHot" style="margin-top:10px">🔥 Take me to ${esc(hot.p.n)} (${hot.n} happening)</button>` : '') + '</li>';
+    if (hot) $('pHot').onclick = () => openPlace(hot.p.lat, hot.p.lng);
     $('pMore').hidden = true;
     return;
   }
@@ -608,6 +613,7 @@ $('iActions').onclick = (e) => {
 };
 
 /* ---------------------------------------------------------------- chat */
+const hereText = (n) => (n > 1 ? `${n} here now` : 'Just you so far · tap ↗ to invite someone');
 function openRoom(key, title) {
   closeSheet('placeSheet'); closeSheet('itemSheet');
   S.room = { key, title: title || roomTitle(key) };
@@ -670,12 +676,16 @@ function meetUI(state) {
 }
 function meetCount() {
   const st = S.stats;
-  $('mCount').textContent = st.people > 1 ? `${nf.format(st.people)} people on DRIP DROP now${st.searching ? ` · ${st.searching} looking to meet` : ''}` : 'It’s early. Share the link and bring friends!';
+  $('mCount').textContent = st.people > 1 ? `${nf.format(st.people)} people on DRIP DROP now${st.searching ? ` · ${st.searching} looking to meet` : ''}` : 'It’s early days here. Invite a friend and try it together.';
 }
+let seekT;
 function seek(mode) {
   S.meetMode = mode;
   if (mode === 'near' && !(S.me && S.me.at)) return toast('We couldn’t tell your area. Try Anywhere.', true);
-  if (send({ t: 'seek', mode })) meetUI('searching');
+  if (!send({ t: 'seek', mode })) return;
+  meetUI('searching');
+  clearTimeout(seekT);
+  seekT = setTimeout(() => { if (S.meet === 'searching') $('mLine').textContent = 'Nobody is free this second. Keep this open and you’ll be matched as soon as someone taps Meet.'; }, 12e3);
 }
 $('meetBtn').onclick = () => { closeSheet('placeSheet'); showPanel('meet'); if (S.meet === 'idle' || S.meet === 'left') meetUI('idle'); };
 $('mAny').onclick = () => seek('any');
@@ -787,10 +797,12 @@ function renderSpaces() {
   $('spList').replaceChildren(...(list.length ? list.slice(0, 120).map(itemCard) : [Object.assign(document.createElement('li'), { className: 'empty', innerHTML: 'No spaces listed here yet.<br>Have a studio, venue or room? List it free.' })]));
 }
 
+$('mInvite').onclick = () => share('Come say hi on DRIP DROP', location.origin + location.pathname);
+
 /* ---------------------------------------------------------------- near me */
 function showMyArea() {
   const [lat, lng] = S.me.at;
-  flyTo(lat, lng, 0.9);
+  flyTo(innerWidth < 900 ? Math.max(-80, lat - 10) : lat, lng, 0.9); // aim a little south so your area shows above the card
   openPlace(lat, lng, { radius: 100, exact: true, noFly: true, title: 'Within 100 miles of you' });
 }
 $('nearBtn').onclick = () => {
@@ -850,6 +862,7 @@ function menuDoc() {
   $('docTitle').textContent = 'DRIP DROP'; $('docSub').textContent = 'What’s happening on Earth right now';
   $('docBody').innerHTML = `<div class="menu-list">
     <div class="field" style="margin:0 0 6px"><span>Your name (anonymous)</span><div class="row" style="margin:0"><input class="input grow" id="nameInput" maxlength="24" value="${esc(myName)}" style="flex:1"><button class="btn" id="nameSave">Save</button></div></div>
+    <button class="btn primary" data-m="share">↗ Share DRIP DROP with a friend</button>
     <button class="btn" data-m="world">🌍 Whole World chat</button>
     <button class="btn" data-m="groups">👥 Groups</button>
     <button class="btn" data-m="near">📍 What's near me</button>
@@ -876,7 +889,8 @@ $('docBody').onclick = (e) => {
   const b = e.target.closest('[data-m]');
   if (!b) return;
   const m = b.dataset.m;
-  if (m === 'world') { hidePanel('docs'); openRoom('w'); } else if (m === 'spaces') { hidePanel('docs'); openSpaces(); } else if (m === 'groups') { hidePanel('docs'); $('groupsBtn').click(); } else if (m === 'near') { hidePanel('docs'); $('nearBtn').click(); } else if (m === 'sources') sourcesDoc();
+  if (m === 'share') share('See what’s happening near you right now', location.origin + location.pathname);
+  else if (m === 'world') { hidePanel('docs'); openRoom('w'); } else if (m === 'spaces') { hidePanel('docs'); openSpaces(); } else if (m === 'groups') { hidePanel('docs'); $('groupsBtn').click(); } else if (m === 'near') { hidePanel('docs'); $('nearBtn').click(); } else if (m === 'sources') sourcesDoc();
   else if (m === 'contact') { hidePanel('docs'); openContact(); } else openDoc(m);
 };
 $('livePill').onclick = () => openRoom('w');
@@ -955,12 +969,20 @@ function onMsg(m) {
     case 'room':
       if (!S.room || m.key !== S.room.key) return;
       $('chList').innerHTML = '';
-      sysLine('chList', m.hist.length ? 'Messages from the last 30 minutes' : 'It’s quiet here. Say hi! 👋');
+      sysLine('chList', `You’re “${myName}” here. Change your name anytime in the ☰ menu.`);
+      sysLine('chList', m.hist.length ? 'Messages from the last 30 minutes' : 'You’re the first one here. Say hi! Your message stays for 30 minutes, so the next person will see it. 👋');
       for (const msg of m.hist) { const li = chatLine(msg); if (li) $('chList').append(li); }
+      if (m.n < 2 && m.key !== 'w') { // alone in a small room: point at where people are
+        const w = S.roomN.get('w') || 0, li = document.createElement('li'), b = document.createElement('button');
+        li.className = 'sys'; b.className = 'btn small';
+        b.textContent = '🌍 Go to the Whole World chat' + (w ? ` (${w} there now)` : '');
+        b.onclick = () => openRoom('w');
+        li.append(b); $('chList').append(li);
+      }
       $('chList').scrollTop = 1e9;
-      $('chSub').textContent = `${m.n} here now`;
+      $('chSub').textContent = hereText(m.n);
       break;
-    case 'rcount': if (S.room && m.key === S.room.key) $('chSub').textContent = `${m.n} here now`; break;
+    case 'rcount': if (S.room && m.key === S.room.key) $('chSub').textContent = hereText(m.n); break;
     case 'msg': {
       if (!S.room || m.key !== S.room.key) return;
       const li = chatLine(m);

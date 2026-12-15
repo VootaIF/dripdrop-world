@@ -79,7 +79,7 @@
   .dock button span { font-size: 21px; line-height: 1; }
   .dock button.main { color: #032033; border-color: rgba(255,255,255,0.8); background: linear-gradient(180deg, #b6faff 0%, #4fd6f7 50%, #1aa6dc 52%, #2cc0ee 100%); box-shadow: inset 0 1px 0 rgba(255,255,255,0.7), 0 6px 18px rgba(31,182,234,0.45); }
   body.sheet-open .dock { transform: translate(-50%, 140%); opacity: 0; }
-  .hint { position: fixed; z-index: 3; left: 50%; transform: translateX(-50%); bottom: calc(var(--bot) + 92px); font-size: 12.5px; color: var(--muted); white-space: nowrap; transition: opacity 0.4s; text-shadow: 0 1px 6px rgba(0,0,0,0.6); pointer-events: none; }
+  .hint { position: fixed; z-index: 3; left: 50%; transform: translateX(-50%); bottom: calc(var(--bot) + 92px); font-size: 14px; font-weight: 700; color: var(--ink); white-space: nowrap; transition: opacity 0.4s; text-shadow: 0 1px 6px rgba(0,0,0,0.6); pointer-events: none; }
   body.sheet-open .hint, .hint.gone { opacity: 0; }
 
   /* ---------- buttons ---------- */
@@ -96,6 +96,7 @@
   /* ---------- sheets ---------- */
   .sheet { position: fixed; z-index: 10; left: 0; right: 0; bottom: 0; max-height: 78dvh; display: flex; flex-direction: column; border-radius: 26px 26px 0 0; padding: 8px 14px calc(var(--bot) + 14px); transform: translateY(105%); transition: transform 0.36s cubic-bezier(0.2, 0.9, 0.3, 1.12); }
   .sheet.show { transform: none; }
+  @media (max-width: 899px) { #placeSheet { max-height: 60vh; max-height: 60dvh; } }
   .sheet .grab { width: 42px; height: 5px; border-radius: 9px; background: rgba(255,255,255,0.35); margin: 2px auto 8px; flex: none; cursor: pointer; }
   .sheet > * { flex: none; }
   .sheet .body { flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; min-height: 0; margin: 0 -14px; padding: 0 14px 4px; }
@@ -262,7 +263,7 @@
 </nav>
 <div class="banner glass" id="banner" hidden><span id="bannerText"></span><button id="bannerX" aria-label="Dismiss">×</button></div>
 <div class="demo" id="demoNote" hidden>Preview with sample data. The live site uses real feeds.</div>
-<div class="hint" id="hint">Tap anywhere on Earth</div>
+<div class="hint" id="hint">👆 Spin the globe · tap any glowing spot</div>
 
 <nav class="dock glass" id="dock">
   <button id="nearBtn"><span>📍</span>Near me</button>
@@ -280,6 +281,7 @@
     <div><h2 id="pName"></h2><div class="sub" id="pSub"></div></div>
     <button class="icon x" data-close="placeSheet" aria-label="Close">×</button>
   </div>
+  <div class="sub" style="margin:12px 0 -6px">💬 Chat rooms for this place. Pick one, small to big:</div>
   <div class="tiers" id="pTiers"></div>
   <div class="row">
     <button class="btn primary grow" id="pJoin">💬 Join the chat</button>
@@ -403,6 +405,7 @@
         <button class="btn" id="mNear">📍 Within 100 miles</button>
       </div>
       <button class="btn ghost" id="mCancel" hidden>Stop looking</button>
+      <div><button class="btn small" id="mInvite" style="margin-top:10px">↗ Invite a friend to try it with you</button></div>
       <p class="note" id="mCount"></p>
     </div>
   </div>
@@ -438,7 +441,7 @@
   <div class="p-head glass">
     <button class="icon" id="gcBack" aria-label="Back">‹</button>
     <div class="p-title" id="gcTitleBox" role="button" tabindex="0"><div id="gcName"></div><div class="sub" id="gcSub"></div></div>
-    <button class="icon" id="gcInvite" aria-label="Invite friends">➕</button>
+    <button class="btn small primary" id="gcInvite" aria-label="Invite friends" style="flex:none">➕ Invite</button>
     <button class="icon" id="gcMenuBtn" aria-label="Group options">⋯</button>
   </div>
   <div class="looking glass" id="gcLooking" hidden><span>🔎</span><b>Looking for another crew to meet…</b><button class="btn small ghost" id="gcStop">Stop</button></div>
@@ -500,14 +503,14 @@
   <div class="ocard glass">
     <div class="logo"><svg width="30" height="30"><use href="#drop"/></svg><span>DRIP DROP</span></div>
     <p class="tagline">See what's happening around you and around the world, and chat with the people there.</p>
+    <button class="btn primary wide enter" id="enterBtn" style="margin-top:14px">I'm 18 or older · Enter</button>
+    <p class="fine">Adults only. By entering you agree to the <a href="terms.html" target="_blank" rel="noopener">Terms</a> and <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.</p>
     <ul class="rules">
       <li>Free. No sign-up, no profile, no app to install.</li>
       <li>Tap any place to see what's going on and join its chat</li>
       <li>Start a group chat with your friends and family</li>
       <li>Be kind. No links or phone numbers in chat.</li>
     </ul>
-    <button class="btn primary wide enter" id="enterBtn">I'm 18 or older · Enter</button>
-    <p class="fine">Adults only. By entering you agree to the <a href="terms.html" target="_blank" rel="noopener">Terms</a> and <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.</p>
   </div>
 </div>
 

@@ -105,7 +105,7 @@ export class HubCore {
     chunks.slice(0, 60).forEach((c, i) => st.set('snap:' + i, c));
     st.set('snap:n', Math.min(60, chunks.length));
     st.set('snap:at', now);
-    st.set('vol', JSON.stringify({ ...this.vol, meter: used }));
+    st.set('vol', JSON.stringify({ ...this.vol, meter: st.meter ? st.meter() : null })); // today's counts so far, so a restart keeps counting
     if (st.get('feedv') !== '2') { if (st.purgeFeed) st.purgeFeed(); st.set('feedv', '2'); } // one-time: drop old per-row copies
     this.snapDirty = false;
     return true;

@@ -6,7 +6,8 @@ const LINK = /(https?:\/\/|www\.)/i;
 const DOMAIN = /\b[a-z0-9-]{2,}\.(com|net|org|io|gg|me|co|app|xyz|ly|tv|link|site|online|info|biz|us|uk|ru|cn|in|de|fr|br|to|cc|ai|dev|lol|fun|club|live|shop|store|page|bio)\b/i;
 const EMAIL = /[^\s@]+@[^\s@]+\.[a-z]{2,}/i;
 const HANDLE = /(^|\s)@[a-z0-9_.]{2,}/i;
-const SOCIAL = /\b(snap|snapchat|sc|insta|instagram|ig|telegram|tg|whatsapp|wa|kik|discord|tiktok|onlyfans|of|cashapp|venmo|zelle|paypal)\s*(:|-|is\b|me\b|@|=)/i;
+// Short forms (ig, sc, of...) are also everyday words, so they only count right before a handle-style mark.
+const SOCIAL = /\b(snap|snapchat|insta|instagram|telegram|whatsapp|kik|discord|tiktok|onlyfans|cashapp|venmo|zelle|paypal)\s*(:|-|is\b|me\b|@|=)|\b(sc|ig|tg|wa)\s*(:|is\b|@|=)|\bof\s*(:|@|=)/i;
 const PHONE = /\d[\d\s().+-]{5,}\d/;
 
 // Sexual content is not allowed anywhere on DRIP DROP (it is a public, all-places app).
