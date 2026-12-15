@@ -200,6 +200,18 @@ async def main():
         await page.wait_for_timeout(300)
         check('and back to right now', await page.evaluate('window.__dd.S.heatMode') == 'now')
 
+        # big enough to tap: nothing people use all the time is under 44 px tall
+        sizes = await page.evaluate('(() => { const h = (q) => Math.min(...[...document.querySelectorAll(q)].filter(e => e.offsetParent && !e.hidden).map(e => e.getBoundingClientRect().height)); return { chips: h("#filters .chip"), menu: h("#menuBtn"), heat: h("#heatBtn"), pill: h("#livePill"), dock: h("#dock button") } })()')
+        check('tap targets are at least 44 px tall', all(v >= 43.5 for v in sizes.values()), sizes)
+
+        # the phone's Back button closes what is open instead of leaving the app
+        await page.click('#menuBtn')
+        await page.wait_for_timeout(400)
+        was_open = await page.is_visible('#docs.show')
+        await page.go_back()
+        await page.wait_for_timeout(500)
+        check('Back closes the open screen and stays in the app', was_open and not await page.is_visible('#docs.show') and await page.is_visible('#dock'), page.url)
+
         # chat button goes straight to your city's chat
         await page.click('#chatBtn')
         await page.wait_for_timeout(600)
@@ -274,6 +286,8 @@ async def main():
         await ps.screenshot(path=str(SHOTS / '01c_gate_small_big_text.png'))
         await ps.click('#enterBtn')
         check('small phone with big text can still get in', not await ps.is_visible('#gate'))
+        edge = await ps.evaluate('(() => { const r = document.querySelector("#menuBtn").getBoundingClientRect(); const d = document.querySelector("#dock").getBoundingClientRect(); return { menuRight: r.right, dockLeft: d.left, dockRight: d.right, w: innerWidth } })()')
+        check('on a small phone the menu button and the bottom bar stay on screen', edge['menuRight'] <= edge['w'] and edge['dockLeft'] >= 0 and edge['dockRight'] <= edge['w'], edge)
         await small.close()
 
         # deep link to a room, as shared on X; the gate is remembered

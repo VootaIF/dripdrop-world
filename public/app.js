@@ -117,7 +117,7 @@ let toastT;
 function toast(text, bad) {
   const t = $('toast');
   t.textContent = text; t.classList.toggle('bad', !!bad); t.classList.add('show');
-  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2800);
+  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), Math.max(4000, 90 * String(text || '').length)); // long enough to read: 4 s, more for long notes
 }
 function ago(ts) {
   const s = Math.max(0, (Date.now() - ts) / 1000);
@@ -201,7 +201,9 @@ function initGlobe() {
     c.autoRotate = !STILL; c.autoRotateSpeed = 0.32; c.enableDamping = true;
     try { globe.renderer().setPixelRatio(Math.min(devicePixelRatio || 1, LITE() ? 1.5 : 2)); } catch { /* fine */ }
     g('pointOfView', { lat: 22, lng: -40, altitude: 2.5 });
-    const reveal = () => requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('ready')));
+    let shownGlobe = false;
+    const show = () => { if (!shownGlobe) { shownGlobe = true; el.classList.add('ready'); } };
+    const reveal = () => { requestAnimationFrame(() => requestAnimationFrame(show)); setTimeout(show, 500); }; // the timer covers a tab opened in the background
     g('onGlobeReady', () => { setTimeout(() => setupDayNight().then(reveal, reveal), 50); setTimeout(reveal, 3000); });
     setTimeout(reveal, 8000); // whatever happens, never leave the globe hidden
     if (typeof globe.onZoom === 'function') globe.onZoom((pov) => onView(pov));
@@ -588,7 +590,7 @@ $('heatBtn').onclick = () => {
   S.heatMode = all ? 'all' : 'now';
   $('heatBtn').classList.toggle('on', all);
   $('heatBtn').setAttribute('aria-pressed', all);
-  $('heatBtn').textContent = all ? '🔥 Heat: all time' : '🔥 Heat: now';
+  $('heatBtn').textContent = all ? '🔥 Busiest: all time' : '🔥 Busiest: now';
   const since = S.heatSince ? new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(S.heatSince) : '';
   toast(all ? `Where the most has happened${since ? ' since ' + since : ''}. The brighter and taller, the more popular.` : 'Showing what is happening right now.');
   g('hexBinResolution', all ? 2 : 3); g('hexMargin', all ? 0.12 : 0.22); // all time: bigger, bolder tiles
@@ -635,10 +637,11 @@ $('ticker').onclick = () => { const it = S.items.get($('tickText').dataset.id); 
 /* --------------------------------------------------------- sheets/panels */
 const SHEETS = ['placeSheet', 'itemSheet', 'dropSheet', 'spaceSheet', 'contactSheet', 'gNewSheet', 'gMembersSheet'];
 function showSheet(id) {
+  S.picking = null; document.body.classList.remove('picking'); // opening any card ends "tap the globe to choose the spot"
   for (const s of SHEETS) if (s !== id && !(id === 'itemSheet' && s === 'placeSheet')) $(s).classList.remove('show');
   $(id).classList.add('show');
   $(id).style.zIndex = id === 'placeSheet' ? 10 : 11; // above full-screen panels (9), below overlays (20)
-  document.body.classList.add('sheet-open');
+  document.body.classList.add('sheet-open'); guardBack();
   idle();
 }
 function closeSheet(id) {
@@ -646,6 +649,7 @@ function closeSheet(id) {
   if (id === 'placeSheet') { S.sel = null; drawRings(); }
   if (id === 'itemSheet') { const was = S.item; S.item = null; if (was) setTimeout(() => draw(true), 380); }
   if (!SHEETS.some((s) => $(s).classList.contains('show'))) document.body.classList.remove('sheet-open');
+  document.body.classList.toggle('picking', !!S.picking); // keeps the "tap the globe" note up until they tap
 }
 let globePaused = false, pauseT = 0;
 /** On a phone a full-screen panel hides the globe completely, so stop drawing it until the panel closes. */
@@ -656,16 +660,22 @@ function setGlobePaused() {
   if (globePaused) { globePaused = false; g('resumeAnimation'); fitGlobe(); draw(true); }
 }
 function fitGlobe() { if (globe && !globePaused) { g('width', innerWidth); g('height', innerHeight); } }
-function showPanel(id) { $(id).classList.add('show'); idle(); setGlobePaused(); }
+function showPanel(id) { $(id).classList.add('show'); guardBack(); idle(); setGlobePaused(); }
 function hidePanel(id) { $(id).classList.remove('show'); setGlobePaused(); }
 document.querySelectorAll('[data-close]').forEach((b) => { b.onclick = () => closeSheet(b.dataset.close); });
-addEventListener('keydown', (e) => {
-  if (e.key !== 'Escape') return;
+/** Close whatever is on top. Used by the Esc key and by the phone's Back button or back swipe. */
+function closeTop() {
   const open = SHEETS.filter((s) => $(s).classList.contains('show'));
   if (!$('actions').hidden) $('actions').hidden = true;
+  else if (!$('gMenu').hidden) $('gMenu').hidden = true;
   else if (open.length) closeSheet(open.includes('itemSheet') ? 'itemSheet' : open[open.length - 1]);
   else for (const [p, b] of [['gchat', 'gcBack'], ['chat', 'chBack'], ['meet', 'mBack'], ['groups', 'grBack'], ['spaces', 'spBack'], ['docs', 'docBack']]) if ($(p).classList.contains('show')) { $(b).click(); break; }
-});
+}
+const anyOpen = () => !!document.querySelector('.sheet.show, .panel.show') || !$('actions').hidden || !$('gMenu').hidden;
+// One extra step in the browser's history while something is open, so Back closes it instead of leaving DRIP DROP.
+function guardBack() { try { if (!(history.state && history.state.dd)) history.pushState({ dd: 1 }, ''); } catch { /* fine without it */ } }
+addEventListener('keydown', (e) => { if (e.key === 'Escape') closeTop(); });
+addEventListener('popstate', () => { if (!anyOpen()) return; closeTop(); if (anyOpen()) guardBack(); });
 
 /* ---------------------------------------------------------- place card */
 function openPlace(lat, lng, opts = {}) {
@@ -811,7 +821,7 @@ function openRoom(key, title) {
   $('chList').innerHTML = '';
   showPanel('chat');
   send({ t: 'join', key }, true);
-  history.replaceState(null, '', '?room=' + encodeURIComponent(key));
+  history.replaceState(history.state, '', '?room=' + encodeURIComponent(key));
 }
 function chatLine(m) {
   if (S.hidden.has(m.from)) return null;
@@ -833,7 +843,7 @@ $('chForm').onsubmit = (e) => {
   if (why) return toast(why, true);
   if (send({ t: 'say', x })) $('chInput').value = '';
 };
-$('chBack').onclick = () => { send({ t: 'leave' }, true); S.room = null; hidePanel('chat'); history.replaceState(null, '', location.pathname); };
+$('chBack').onclick = () => { send({ t: 'leave' }, true); S.room = null; hidePanel('chat'); history.replaceState(history.state, '', location.pathname); };
 $('chShare').onclick = () => S.room && share('Come chat in ' + S.room.title.replace(/^\S+\s/, ''), linkFor('room=' + encodeURIComponent(S.room.key)));
 $('aCancel').onclick = () => { $('actions').hidden = true; };
 $('aHide').onclick = () => {
@@ -883,7 +893,12 @@ $('mCancel').onclick = () => { send({ t: 'unseek' }, true); meetUI('idle'); };
 $('mBack').onclick = () => { if (S.meet === 'searching') send({ t: 'unseek' }, true); if (S.meet === 'paired') send({ t: 'next' }, true); meetUI('idle'); hidePanel('meet'); };
 $('mLeave').onclick = () => { if (S.meet === 'paired') send({ t: 'next' }, true); meetUI('idle'); };
 $('mNext').onclick = () => { if (S.meet === 'paired') send({ t: 'next' }, true); seek(S.meetMode); };
-$('mReport').onclick = () => { send({ t: 'preport' }); seek(S.meetMode); };
+let reportT = 0; // two taps, so a stray tap on ⚑ can't report someone and end the chat
+$('mReport').onclick = () => {
+  if (!reportT) { reportT = setTimeout(() => { reportT = 0; }, 5000); return toast('Tap ⚑ again to report this person and leave the chat.'); }
+  clearTimeout(reportT); reportT = 0;
+  send({ t: 'preport' }); seek(S.meetMode);
+};
 $('mKeep').onclick = () => { if (send({ t: 'keep' })) { $('mKeep').textContent = '🤝 Sent'; $('mKeep').classList.remove('keep-ask'); } };
 let typeT = 0;
 $('mInput').oninput = () => { if (Date.now() - typeT > 2000) { typeT = Date.now(); send({ t: 'type' }, true); } };
@@ -1114,18 +1129,18 @@ $('filters').onclick = (e) => {
   document.querySelectorAll('#filters .chip').forEach((c) => c.classList.toggle('on', c === b));
   draw(true);
   if (S.sel && $('placeSheet').classList.contains('show')) renderPlace();
-  if (!visible().length) toast('Nothing in this category right now. Check back soon.');
+  if (!visible().length) toast('Nothing here right now. Tap 🌍 All to see everything again.');
 };
 
 /* -------------------------------------------------------------- connection */
 function liveText() {
   const n = S.stats.people || 0;
   $('liveDot').className = 'dot' + (S.live ? ' live' : ' off');
-  $('liveText').textContent = S.live ? `${nf.format(n)} here · ${nf.format(S.items.size)} live` : S.banned ? 'Away' : S.retry > 2 ? 'Reconnecting…' : 'Connecting…';
+  $('liveText').textContent = S.live ? `${nf.format(n)} here · ${nf.format(S.items.size)} live` : S.banned ? 'Away' : S.retry > 4 ? 'No connection' : S.retry > 2 ? 'Reconnecting…' : 'Connecting…';
 }
 function send(o, quiet) {
   if (S.ws && S.ws.readyState === 1) { S.ws.send(JSON.stringify(o)); return true; }
-  if (!quiet) toast('Reconnecting… try again in a second.', true);
+  if (!quiet) toast(S.retry > 4 ? 'No connection. Check your Wi-Fi or signal, then try again.' : 'Reconnecting… try again in a second.', true);
   return false;
 }
 let pingT;
@@ -1390,10 +1405,10 @@ function onGroupMsg(m) {
     }
     case 'gtype': if (m.id === S.gid) { $('gcTyping').textContent = `${m.n} is typing…`; clearTimeout(typingT); typingT = setTimeout(() => { $('gcTyping').textContent = ''; }, 2500); } break;
     case 'gnew_ok': closeSheet('gNewSheet'); $('gnGo').disabled = false; S.pendingOpen = m.id; if (S.groups.has(m.id)) setGroups([...S.groups.values()]); break;
-    case 'gjoin_ok': $('gJoinBox').hidden = true; S.peekCode = null; S.pendingOpen = m.id; if (S.groups.has(m.id)) setGroups([...S.groups.values()]); history.replaceState(null, '', location.pathname); break;
+    case 'gjoin_ok': $('gJoinBox').hidden = true; S.peekCode = null; S.pendingOpen = m.id; if (S.groups.has(m.id)) setGroups([...S.groups.values()]); history.replaceState(history.state, '', location.pathname); break;
     case 'gpeek': {
       const d = m.group;
-      if (d.member) { S.peekCode = null; history.replaceState(null, '', location.pathname); S.pendingOpen = null; if (S.groups.has(d.id)) openGroup(d.id); else { send({ t: 'gjoin', code: m.code }, true); } break; }
+      if (d.member) { S.peekCode = null; history.replaceState(history.state, '', location.pathname); S.pendingOpen = null; if (S.groups.has(d.id)) openGroup(d.id); else { send({ t: 'gjoin', code: m.code }, true); } break; }
       $('gjEmoji').textContent = d.emoji; $('gjName').textContent = d.name;
       $('gjSub').textContent = [`${d.n} member${d.n === 1 ? '' : 's'}`, d.online ? `${d.online} online now` : '', d.place].filter(Boolean).join(' · ') + (d.full ? ' · this group is full' : '');
       $('gjYes').disabled = !!d.full;
@@ -1412,7 +1427,7 @@ function onGroupMsg(m) {
     default:
   }
 }
-$('gjNo').onclick = () => { $('gJoinBox').hidden = true; S.peekCode = null; history.replaceState(null, '', location.pathname); };
+$('gjNo').onclick = () => { $('gJoinBox').hidden = true; S.peekCode = null; history.replaceState(history.state, '', location.pathname); };
 $('gcBack').onclick = closeGroup;
 $('gcStop').onclick = () => S.gid && send({ t: 'gunmeet', id: S.gid });
 $('gcInvite').onclick = () => { const gs = S.groups.get(S.gid); if (gs && gs.code) share(`Join ${gs.name} on DRIP DROP`, linkFor('g=' + gs.code)); };
