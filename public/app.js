@@ -124,6 +124,11 @@ function ago(ts) {
   return s < 60 ? 'just now' : s < 3600 ? Math.floor(s / 60) + 'm ago' : s < 86400 ? Math.floor(s / 3600) + 'h ago' : Math.floor(s / 86400) + 'd ago';
 }
 const timeFmt = new Intl.DateTimeFormat(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+const clockFmt = new Intl.DateTimeFormat([], { hour: 'numeric', minute: '2-digit' });
+/** Add a chat line, keep long chats from growing forever, stay scrolled to the newest. */
+function addLine(id, li) { const box = $(id); box.append(li); while (box.childElementCount > 300) box.firstElementChild.remove(); box.scrollTop = box.scrollHeight; }
+const STILL = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+const LITE = () => document.documentElement.classList.contains('lite');
 function whenText(it) {
   const now = Date.now();
   if (it.src === 'space') return 'Listed ' + ago(it.ts);
@@ -165,7 +170,7 @@ function sunAt(t = Date.now()) {
 const isNight = (lat, lng) => { const s = sunAt(); return miles(lat, lng, s.lat, s.lng) > 6250; }; // > ~90° from the sun
 
 /* -------------------------------------------------------------- globe */
-let globe = null, mat = null, sunUniform = null, pointBucket = -1;
+let globe = null, mat = null, sunUniform = null, pointBucket = -1, globeStarted = false;
 const g = (name, ...a) => { if (globe && typeof globe[name] === 'function') globe[name](...a); };
 function webglOk() { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } }
 
@@ -174,7 +179,8 @@ function initGlobe() {
   try {
     const el = $('globe');
     globe = new window.Globe(el, { animateIn: true, rendererConfig: { antialias: true, alpha: true, powerPreference: 'high-performance' } });
-    g('globeImageUrl', TEX + 'earth-blue-marble.jpg'); g('bumpImageUrl', TEX + 'earth-topology.png'); g('backgroundColor', 'rgba(0,0,0,0)'); // the page's water shows through
+    earlyTex = [loadImg(TEX + 'earth-night.jpg'), loadImg(TEX + 'earth-water.png')]; // start now, not after the photo has arrived
+    g('globeImageUrl', TEX + 'earth-blue-marble.jpg'); if (!LITE()) g('bumpImageUrl', TEX + 'earth-topology.png'); g('backgroundColor', 'rgba(0,0,0,0)'); // the page's water shows through
     g('showAtmosphere', true); g('atmosphereColor', '#7df0ff'); g('atmosphereAltitude', 0.22);
     g('width', innerWidth); g('height', innerHeight);
     g('enablePointerInteraction', false);
@@ -184,7 +190,7 @@ function initGlobe() {
     g('hexAltitude', (d) => (S.heatMode === 'all' ? Math.min(0.2, 0.012 + Math.sqrt(d.sumWeight) * 0.014) : Math.min(0.11, 0.005 + Math.sqrt(d.sumWeight) * 0.0062))); g('hexTopColor', (d) => heat(d.sumWeight, 0.92));
     g('hexSideColor', (d) => heat(d.sumWeight, 0.32)); g('hexBinMerge', true); g('hexTransitionDuration', 0);
     g('ringsData', []); g('ringLat', 'lat'); g('ringLng', 'lng'); g('ringColor', (r) => (t) => `rgba(${r.rgb},${((1 - t) * r.o).toFixed(3)})`);
-    g('ringMaxRadius', 'r'); g('ringPropagationSpeed', 's'); g('ringRepeatPeriod', 'p'); g('ringAltitude', 0.004);
+    g('ringMaxRadius', 'r'); g('ringPropagationSpeed', 's'); g('ringRepeatPeriod', 'p'); g('ringAltitude', 0.004); g('ringResolution', 32);
     g('labelsData', []); g('labelLat', 'lat'); g('labelLng', 'lng'); g('labelText', 'text'); g('labelSize', 'size'); g('labelDotRadius', 0.26);
     g('labelColor', () => 'rgba(255,255,255,0.96)'); g('labelResolution', 2); g('labelAltitude', 0.013);
     g('arcsData', []); g('arcStartLat', (d) => d.a[0]); g('arcStartLng', (d) => d.a[1]); g('arcEndLat', (d) => d.b[0]); g('arcEndLng', (d) => d.b[1]);
@@ -192,13 +198,16 @@ function initGlobe() {
     g('arcDashAnimateTime', 1500); g('arcStroke', 0.7); g('arcAltitudeAutoScale', 0.45); g('arcsTransitionDuration', 0);
     g('htmlElementsData', []); g('htmlLat', 'lat'); g('htmlLng', 'lng'); g('htmlAltitude', 'alt'); g('htmlElement', (d) => d.el);
     const c = globe.controls();
-    c.autoRotate = true; c.autoRotateSpeed = 0.32; c.enableDamping = true;
-    try { globe.renderer().setPixelRatio(Math.min(devicePixelRatio || 1, 2)); } catch { /* fine */ }
+    c.autoRotate = !STILL; c.autoRotateSpeed = 0.32; c.enableDamping = true;
+    try { globe.renderer().setPixelRatio(Math.min(devicePixelRatio || 1, LITE() ? 1.5 : 2)); } catch { /* fine */ }
     g('pointOfView', { lat: 22, lng: -40, altitude: 2.5 });
-    g('onGlobeReady', () => setTimeout(setupDayNight, 50));
+    const reveal = () => requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('ready')));
+    g('onGlobeReady', () => { setTimeout(() => setupDayNight().then(reveal, reveal), 50); setTimeout(reveal, 3000); });
+    setTimeout(reveal, 8000); // whatever happens, never leave the globe hidden
     if (typeof globe.onZoom === 'function') globe.onZoom((pov) => onView(pov));
     else setInterval(() => onView(globe.pointOfView()), 600);
-    addEventListener('resize', () => { g('width', innerWidth); g('height', innerHeight); });
+    let sizeT = 0;
+    addEventListener('resize', () => { clearTimeout(sizeT); sizeT = setTimeout(fitGlobe, 150); });
     wireTaps(el);
   } catch (err) {
     console.warn('Globe failed, showing a list instead', err);
@@ -222,15 +231,30 @@ function pointRadius(it) {
 }
 function pointColor(it) { return it.id === (S.item && S.item.id) ? '#ffffff' : kindOf(it).color; }
 
-/** One texture from the CDN; resolves to null if it can't load, so the globe still works without it. */
-function loadTex(url, Tex, like) {
+let earlyTex = [];
+/** One picture from the CDN, decoded off the main thread; null if it can't load, so the globe still works without it. */
+function loadImg(url) {
   return new Promise((res) => {
     const img = new Image();
     img.crossOrigin = 'anonymous';
-    img.onload = () => { try { const t = new Tex(img); if ('colorSpace' in like) t.colorSpace = like.colorSpace; t.needsUpdate = true; res(t); } catch { res(null); } };
+    img.onload = () => (img.decode ? img.decode().then(() => res(img), () => res(img)) : res(img));
     img.onerror = () => res(null);
     img.src = url;
   });
+}
+/** Picture to texture. Phones get at most a 2048-wide copy: a quarter of the memory and upload time. */
+function toTex(img, Tex, like) {
+  if (!img) return null;
+  try {
+    let src = img;
+    const max = innerWidth < 900 ? 2048 : 4096;
+    if (img.naturalWidth > max) {
+      src = document.createElement('canvas');
+      src.width = max; src.height = Math.round(max * img.naturalHeight / img.naturalWidth);
+      src.getContext('2d').drawImage(img, 0, 0, src.width, src.height);
+    }
+    const t = new Tex(src); if ('colorSpace' in like) t.colorSpace = like.colorSpace; t.needsUpdate = true; return t;
+  } catch { return null; }
 }
 /** The water look. The satellite photo is only used to tell land from sea and for relief; the colors are ours:
  *  a pool-blue ocean with slow moving light on it, glassy teal land with a glowing shoreline, and real day and night
@@ -245,7 +269,8 @@ const WATER_GLSL = `
     float ddR1 = sin(ddN.x * 56.0 + ddTime * 0.55 + sin(ddN.y * 43.0 - ddTime * 0.35) * 1.9);
     float ddR2 = sin(ddN.z * 51.0 - ddTime * 0.45 + sin(ddN.x * 39.0 + ddTime * 0.30) * 1.9);
     float ddR3 = sin(ddN.y * 63.0 + ddTime * 0.40 + sin(ddN.z * 35.0 - ddTime * 0.25) * 1.9);
-    float ddCaustic = pow(clamp((ddR1 * ddR2 + ddR2 * ddR3 + ddR3 * ddR1) / 3.0 * 0.5 + 0.5, 0.0, 1.0), 3.0);
+    float ddC = clamp((ddR1 * ddR2 + ddR2 * ddR3 + ddR3 * ddR1) / 3.0 * 0.5 + 0.5, 0.0, 1.0);
+    float ddCaustic = ddC * ddC * ddC;
     float ddSwell = 0.5 + 0.5 * sin(ddN.y * 6.0 + ddTime * 0.12 + ddN.x * 3.0);
     vec3 ddSea = mix(vec3(0.002, 0.023, 0.139), vec3(0.005, 0.156, 0.578), clamp(ddSwell * 0.6 + ddLum * 2.0, 0.0, 1.0));
     ddSea += ddCaustic * vec3(0.10, 0.45, 0.55) * 0.4;
@@ -261,7 +286,8 @@ async function setupDayNight() {
     if (!mat || !mat.map || mat.userData.dd) return;
     mat.userData.dd = true;
     const V3 = globe.camera().position.constructor, Tex = mat.map.constructor;
-    const [night, water] = await Promise.all([loadTex(TEX + 'earth-night.jpg', Tex, mat.map), loadTex(TEX + 'earth-water.png', Tex, mat.map)]);
+    const [nightImg, waterImg] = await Promise.all(earlyTex);
+    const night = toTex(nightImg, Tex, mat.map), water = toTex(waterImg, Tex, mat.map);
     const blank = () => { const c = document.createElement('canvas'); c.width = c.height = 1; c.getContext('2d').fillRect(0, 0, 1, 1); const t = new Tex(c); t.needsUpdate = true; return t; };
     sunUniform = { value: new V3(1, 0, 0) };
     const time = { value: 0 };
@@ -281,12 +307,35 @@ async function setupDayNight() {
       if (water && mat.specular && 'shininess' in mat) { mat.specularMap = water; mat.specular.set(0x2f6f8f); mat.shininess = 24; }
     } catch { /* plain water is fine */ }
     mat.needsUpdate = true;
+    setTimeout(watchFrames, 4000);
     updateSun();
     setInterval(updateSun, 60e3);
     const still = matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
     const flow = () => { time.value = (performance.now() / 1000) % 3600; if (!still) requestAnimationFrame(flow); };
     flow();
   } catch (e) { console.warn('water look off', e); }
+}
+function applyLite() {
+  if (!globe) return;
+  try {
+    globe.renderer().setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
+    g('width', innerWidth); g('height', innerHeight);
+    const m = globe.globeMaterial();
+    if (m && m.bumpMap) { m.bumpMap = null; m.needsUpdate = true; }
+  } catch { /* fine */ }
+}
+/** Time real frames once the globe is up. If this phone keeps missing them, switch to the light look (a little less sharp,
+ *  no blur, still backdrop) and remember it for a week. */
+function watchFrames() {
+  if (LITE()) return;
+  let last = 0, n = 0, slow = 0;
+  const step = (t) => {
+    if (document.visibilityState !== 'visible' || globePaused) last = 0;
+    else { if (last) { n++; if (t - last > 25) slow++; } last = t; }
+    if (n < 300) return requestAnimationFrame(step);
+    if (slow > 75) { document.documentElement.classList.add('lite'); store.set('dd.lite', String(Date.now())); applyLite(); }
+  };
+  requestAnimationFrame(step);
 }
 function updateSun() {
   if (!sunUniform || !globe) return;
@@ -320,9 +369,9 @@ let idleT;
 function idle() {
   const c = globe && globe.controls();
   if (c) c.autoRotate = false;
-  if (store.get('dd.tap') || !globe) $('hint').classList.add('gone');
+  if (store.get('dd.tap') || (!globe && globeStarted)) $('hint').classList.add('gone');
   clearTimeout(idleT);
-  idleT = setTimeout(() => { if (c && !document.body.classList.contains('sheet-open') && !document.querySelector('.panel.show')) c.autoRotate = true; }, 45e3);
+  idleT = setTimeout(() => { if (c && !document.body.classList.contains('sheet-open') && !document.querySelector('.panel.show')) c.autoRotate = !STILL; }, 45e3);
 }
 function tapAt(lat, lng) {
   store.set('dd.tap', '1'); $('hint').classList.add('gone');
@@ -336,43 +385,68 @@ function tapAt(lat, lng) {
   }
   openPlace(lat, lng);
 }
+let zoomT = 0, zoomWait = false, lastAlt = 0;
 function onView(pov) {
   if (!pov) return;
   const b = bucketOf(pov.altitude);
   S.view = pov;
-  if (b !== pointBucket) { pointBucket = b; draw(true); }
+  // dot sizes change with zoom: rebuild them once the pinch or fly-to has settled, not in the middle of it
+  const moving = Math.abs(pov.altitude - lastAlt) > 0.002;
+  lastAlt = pov.altitude;
+  if (b !== pointBucket) { pointBucket = b; zoomWait = true; }
+  if (zoomWait && (moving || !zoomT)) { clearTimeout(zoomT); zoomT = setTimeout(() => { zoomT = 0; zoomWait = false; draw(true); }, 180); }
 }
 function flyTo(lat, lng, altitude, ms = 1100) { if (globe) { idle(); g('pointOfView', { lat, lng, altitude: altitude ?? Math.min(S.view.altitude, 1.4) }, ms); } }
 
-let drawQueued = false, lastHeavy = 0;
-/** Redraw the globe layers. Points and hexes are rebuilt at most every 2.5 s (merged geometry is costly on phones). */
+let drawQueued = false, drawForced = false, drawT = 0, lastHeavy = -1e9, lastSlow = -1e9, itemsRev = 0, itemsGrew = false;
+const shown = { pts: '', heat: '', lbl: '' };
+/** Redraw the globe layers. A layer is rebuilt only when what it shows changed. New things show within 2.5 s; changes that are
+ *  only things expiring or people coming and going wait up to 30 s; anything the person does is immediate. */
 function draw(force) {
+  if (force) drawForced = true;
   if (drawQueued) return;
   drawQueued = true;
   requestAnimationFrame(() => {
     drawQueued = false;
-    if (!globe) { renderFallback(); return; }
-    const now = performance.now();
-    if (!force && now - lastHeavy < 2500) { setTimeout(() => draw(), 2500 - (now - lastHeavy)); return; }
-    lastHeavy = now;
-    const vis = visible();
-    g('pointsData', vis.length > 2600 ? vis.slice(0, 2600) : vis);
-    const far = S.view.altitude > 1.15;
-    let heatPts = [];
-    if (S.heatMode === 'all') { // all time: every area's running total, whatever section is picked
-      if (S.view.altitude > 0.5) heatPts = S.heat.map(([lat, lng, n]) => ({ lat, lng, w: 1 + 62 * n / S.heatMax }));
-    } else if (far) {
-      heatPts = vis.map((it) => ({ lat: it.lat, lng: it.lng, w: WEIGHT(it) }));
-      for (const [lat, lng, n] of S.stats.cells) heatPts.push({ lat, lng, w: 3 * n });
+    if (!globe) { if (globeStarted) renderFallback(); return; }
+    if (globePaused) return; // hidden behind a full-screen panel; it redraws on resume
+    const now = performance.now(), forced = drawForced;
+    if (!forced && now - lastHeavy < 2500) { clearTimeout(drawT); drawT = setTimeout(() => draw(), 2500 - (now - lastHeavy)); return; }
+    drawForced = false; lastHeavy = now;
+    const slowOk = forced || now - lastSlow > 30000, far = S.view.altitude > 1.15;
+    const base = `${itemsRev}|${S.filter}|${hiddenItems.size}`;
+    const ptsSig = `${base}|${bucketOf(S.view.altitude)}|${S.item ? S.item.id : ''}`;
+    const heatSig = S.heatMode === 'all' ? `all|${S.heatRev}|${S.view.altitude > 0.5}` : far ? `now|${base}` : 'off';
+    const doPts = ptsSig !== shown.pts && (slowOk || itemsGrew);
+    const doHeat = heatSig !== shown.heat && (slowOk || heatSig === 'off');
+    if ((ptsSig !== shown.pts && !doPts) || (heatSig !== shown.heat && !doHeat)) { clearTimeout(drawT); drawT = setTimeout(() => draw(), 30100 - (now - lastSlow)); }
+    if (doPts || doHeat || slowOk) {
+      const vis = visible();
+      if (doPts) { shown.pts = ptsSig; itemsGrew = false; g('pointsData', vis.length > 2600 ? vis.slice(0, 2600) : vis); }
+      if (doHeat) {
+        shown.heat = heatSig;
+        let heatPts = [];
+        if (S.heatMode === 'all') { // all time: every area's running total, whatever section is picked
+          if (S.view.altitude > 0.5) heatPts = S.heat.map(([lat, lng, n]) => ({ lat, lng, w: 1 + 62 * n / S.heatMax }));
+        } else if (far) {
+          heatPts = vis.map((it) => ({ lat: it.lat, lng: it.lng, w: WEIGHT(it) }));
+          for (const [lat, lng, n] of S.stats.cells) heatPts.push({ lat, lng, w: 3 * n });
+        }
+        g('hexBinPointsData', heatPts);
+      }
+      if (slowOk) {
+        lastSlow = now;
+        const kept = [], gap = far ? 260 : S.view.altitude > 0.6 ? 70 : 25;
+        for (const h of hotPlaces(vis)) {
+          if (kept.length >= (far ? 12 : 18)) break;
+          if (kept.some((k) => miles(k.p.lat, k.p.lng, h.p.lat, h.p.lng) < gap)) continue; // no labels on top of each other
+          kept.push(h);
+        }
+        const labels = kept.map((h) => ({ lat: h.p.lat, lng: h.p.lng, text: `${h.p.n} ${h.n}`, size: clamp(0.55 + Math.log2(h.n + 1) * 0.16, 0.6, 1.25) * (far ? 1 : 0.55) }));
+        const lblSig = labels.map((l) => l.text + '@' + l.size.toFixed(2)).join('|');
+        if (lblSig !== shown.lbl) { shown.lbl = lblSig; g('labelsData', labels); }
+      }
     }
-    g('hexBinPointsData', heatPts);
-    const kept = [], gap = far ? 260 : S.view.altitude > 0.6 ? 70 : 25;
-    for (const h of hotPlaces(vis)) {
-      if (kept.length >= (far ? 12 : 18)) break;
-      if (kept.some((k) => miles(k.p.lat, k.p.lng, h.p.lat, h.p.lng) < gap)) continue; // no labels on top of each other
-      kept.push(h);
-    }
-    g('labelsData', kept.map((h) => ({ lat: h.p.lat, lng: h.p.lng, text: `${h.p.n} ${h.n}`, size: clamp(0.55 + Math.log2(h.n + 1) * 0.16, 0.6, 1.25) * (far ? 1 : 0.55) })));
     drawRings();
   });
 }
@@ -387,16 +461,25 @@ function hotPlaces(vis) {
   for (const [lat, lng, n] of S.stats.cells) { const p = nearest(lat, lng, 120); if (!p) continue; const h = m.get(p.id) || { p, n: 0, w: 0 }; h.w += 4 * n; m.set(p.id, h); }
   return [...m.values()].filter((h) => h.p && h.n > 0).sort((a, b) => b.w - a.w);
 }
+const ringObj = new Map();
+let ringKey = '';
+function ring(k, lat, lng, r, s, p, rgb, o) { let x = ringObj.get(k); if (!x) ringObj.set(k, x = { k, lat, lng, r, s, p, rgb, o }); return x; }
+/** Ripples: new things, people's posts, taps and the picked spot. The same ripple keeps its object, so it keeps flowing instead of restarting. */
 function drawRings() {
   if (!globe) return;
   const now = Date.now(), rings = [];
   S.recent = S.recent.filter((r) => now - r.at < 90e3);
-  for (const r of S.recent.slice(-22)) { const it = S.items.get(r.id); if (it) rings.push({ lat: it.lat, lng: it.lng, r: 4, s: 2.6, p: 1700, rgb: hexRgb(kindOf(it).color), o: 0.95 }); }
+  for (const r of S.recent.slice(-16)) { const it = S.items.get(r.id); if (it) rings.push(ring('n' + it.id, it.lat, it.lng, 4, 2.6, 1700, hexRgb(kindOf(it).color), 0.95)); }
   let n = 0;
-  for (const it of S.items.values()) if (it.src === 'drop' && n++ < 40 && !hiddenItems.has(it.id)) rings.push({ lat: it.lat, lng: it.lng, r: 2.4, s: 1.1, p: 2600, rgb: '95,227,255', o: 0.85 });
+  for (const it of S.items.values()) if (it.src === 'drop' && n++ < 30 && !hiddenItems.has(it.id)) rings.push(ring('d' + it.id, it.lat, it.lng, 2.4, 1.1, 2600, '95,227,255', 0.85));
   S.taps = S.taps.filter((t) => t.until > now);
-  for (const t of S.taps) rings.push({ lat: t.lat, lng: t.lng, r: 5, s: 4, p: 700, rgb: '255,255,255', o: 1 });
-  if (S.sel) rings.push({ lat: S.sel.lat, lng: S.sel.lng, r: 3, s: 1.4, p: 1400, rgb: '255,255,255', o: 0.7 });
+  for (const t of S.taps) rings.push(ring('t' + t.until + t.lat, t.lat, t.lng, 5, 4, 700, '255,255,255', 1));
+  if (S.sel) rings.push(ring('s' + S.sel.lat + ',' + S.sel.lng, S.sel.lat, S.sel.lng, 3, 1.4, 1400, '255,255,255', 0.7));
+  const key = rings.map((x) => x.k).join(' ');
+  if (key === ringKey) return; // same ripples as last time: leave them running
+  ringKey = key;
+  const keep = new Set(rings.map((x) => x.k));
+  for (const k of ringObj.keys()) if (!keep.has(k)) ringObj.delete(k);
   g('ringsData', rings);
 }
 setInterval(() => {
@@ -459,6 +542,7 @@ function addItems(list, live) {
     const old = S.items.get(raw.id);
     const it = { ...raw, _g: groupOf(raw), _p: old ? old._p : (nearest(raw.lat, raw.lng, 150) || {}).id };
     S.items.set(it.id, it);
+    if (!old) { itemsRev++; itemsGrew = true; } else if (old.lat !== it.lat || old.lng !== it.lng || old.kind !== it.kind || old.mag !== it.mag) itemsRev++;
     if (live && !old && S.hydrated) {
       S.recent.push({ id: it.id, at: now });
       S.tickQ.unshift(it.id);
@@ -471,7 +555,7 @@ function addItems(list, live) {
   if ($('spaces').classList.contains('show')) renderSpaces();
 }
 function removeItems(ids) {
-  for (const id of ids || []) S.items.delete(id);
+  for (const id of ids || []) if (S.items.delete(id)) itemsRev++;
   counts(); draw();
   if (S.item && !S.items.has(S.item.id)) closeSheet('itemSheet');
   if (S.sel && $('placeSheet').classList.contains('show')) renderPlaceList();
@@ -491,7 +575,7 @@ function counts() {
 /** All-time popularity from the server: [[lat, lng, count], ...] for the busiest areas, and when counting began. */
 function setHeat(h) {
   if (!h || !Array.isArray(h.cells)) return;
-  S.heat = h.cells; S.heatSince = h.since || 0;
+  S.heat = h.cells; S.heatSince = h.since || 0; S.heatRev = (S.heatRev || 0) + 1;
   S.heatMax = Math.max(1, ...h.cells.slice(0, 50).map((c) => c[2]));
 }
 function heatNear(lat, lng, r) {
@@ -525,7 +609,7 @@ async function loadFeed() {
     S.tickQ = newest.slice(0, 60).map((it) => it.id);
     newest.slice(0, 12).forEach((it, i) => setTimeout(() => { S.recent.push({ id: it.id, at: Date.now() }); drawRings(); }, 600 + i * 450));
     tick(true);
-    if (j.iss) setupISS(j.iss);
+    if (j.iss) { S.iss = j.iss; setupISS(j.iss); }
     deepLinkItem();
     if (!S.items.size && !DEMO) setTimeout(loadFeed, 5000); // the server had nothing yet: ask again shortly
   } catch (e) { console.warn('feed', e); setTimeout(loadFeed, S.feedTries++ < 5 ? 3000 : 10000); }
@@ -560,11 +644,20 @@ function showSheet(id) {
 function closeSheet(id) {
   $(id).classList.remove('show');
   if (id === 'placeSheet') { S.sel = null; drawRings(); }
-  if (id === 'itemSheet') { const was = S.item; S.item = null; if (was) draw(true); }
+  if (id === 'itemSheet') { const was = S.item; S.item = null; if (was) setTimeout(() => draw(true), 380); }
   if (!SHEETS.some((s) => $(s).classList.contains('show'))) document.body.classList.remove('sheet-open');
 }
-function showPanel(id) { $(id).classList.add('show'); idle(); }
-function hidePanel(id) { $(id).classList.remove('show'); }
+let globePaused = false, pauseT = 0;
+/** On a phone a full-screen panel hides the globe completely, so stop drawing it until the panel closes. */
+function setGlobePaused() {
+  const want = innerWidth < 900 && !!document.querySelector('.panel.show');
+  clearTimeout(pauseT);
+  if (want) { pauseT = setTimeout(() => { globePaused = true; g('pauseAnimation'); }, 400); return; } // after the slide-in
+  if (globePaused) { globePaused = false; g('resumeAnimation'); fitGlobe(); draw(true); }
+}
+function fitGlobe() { if (globe && !globePaused) { g('width', innerWidth); g('height', innerHeight); } }
+function showPanel(id) { $(id).classList.add('show'); idle(); setGlobePaused(); }
+function hidePanel(id) { $(id).classList.remove('show'); setGlobePaused(); }
 document.querySelectorAll('[data-close]').forEach((b) => { b.onclick = () => closeSheet(b.dataset.close); });
 addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
@@ -637,6 +730,9 @@ function itemCard(it) {
 function renderPlaceList(list) {
   list = list || placeItems();
   const ul = $('pList');
+  const sig = S.shown + '|' + list.length + '|' + list.slice(0, S.shown).map((it) => it.id + ':' + (it.going || 0) + ':' + whenText(it)).join(',');
+  if (ul.dataset.sig === sig) return; // nothing in the list changed: don't rebuild it under someone's finger
+  ul.dataset.sig = sig;
   if (!list.length) {
     const hot = hotPlaces(visible())[0];
     ul.innerHTML = `<li class="empty">Quiet around here right now.<br>Be the first: tap <b>💧 Drop here</b> to put something on the map, or say hi in the chat.`
@@ -658,7 +754,7 @@ function openItem(it) {
   S.item = it;
   renderItem();
   showSheet('itemSheet');
-  draw(true);
+  setTimeout(() => draw(true), 380); // recolor the picked dot after the card has slid in
 }
 function renderItem() {
   const it = S.item, k = kindOf(it), d = distText(it), isMine = mine.has(it.id);
@@ -721,7 +817,7 @@ function chatLine(m) {
   if (S.hidden.has(m.from)) return null;
   const li = document.createElement('li'), mineMsg = m.from === S.myId;
   li.className = 'msg' + (mineMsg ? ' mine' : '');
-  const t = new Date(m.ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const t = clockFmt.format(m.ts);
   li.innerHTML = `<div class="meta"><span>${esc(mineMsg ? 'You' : m.n)}</span><span>${t}</span>${mineMsg ? '' : '<button class="dots" aria-label="More">⋯</button>'}</div><div class="bubble"></div>`;
   li.querySelector('.bubble').textContent = m.x;
   const dots = li.querySelector('.dots');
@@ -804,7 +900,7 @@ function meetLine(x, me) {
   li.className = 'msg' + (me ? ' mine' : '');
   li.innerHTML = `<div class="meta">${me ? 'You' : esc(S.partner ? S.partner.n : 'Stranger')}</div><div class="bubble"></div>`;
   li.querySelector('.bubble').textContent = x;
-  $('mList').append(li); $('mList').scrollTop = 1e9;
+  addLine('mList', li);
 }
 let typingT;
 
@@ -1091,7 +1187,7 @@ function onMsg(m) {
     case 'msg': {
       if (!S.room || m.key !== S.room.key) return;
       const li = chatLine(m);
-      if (li) { $('chList').append(li); $('chList').scrollTop = 1e9; }
+      if (li) addLine('chList', li);
       break;
     }
     case 'paired':
@@ -1234,7 +1330,7 @@ function gLine(m) {
   const mineMsg = m.mid === S.gmine[m.gid];
   li.className = 'msg' + (mineMsg ? ' mine' : '');
   li.dataset.mid = m.mid;
-  const t = new Date(m.ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const t = clockFmt.format(m.ts);
   li.innerHTML = `<div class="meta"><span>${esc(mineMsg ? 'You' : m.n)}</span><span>${t}</span>${mineMsg ? '' : '<button class="dots" aria-label="More">⋯</button>'}</div><div class="bubble"></div>`;
   li.querySelector('.bubble').textContent = m.x;
   const dots = li.querySelector('.dots');
@@ -1284,7 +1380,7 @@ function onGroupMsg(m) {
       const viewing = m.id === S.gid && $('gchat').classList.contains('show');
       if (viewing) {
         const li = gLine(m.m);
-        if (li) { $('gcList').append(li); $('gcList').scrollTop = 1e9; }
+        if (li) addLine('gcList', li);
         $('gcTyping').textContent = '';
         gread[m.id] = m.m.ts; saveRead();
       } else if (gs && !m.m.sys && m.m.mid !== S.gmine[m.id]) toast(`${gs.emoji} ${gs.name}: ${m.m.n}: ${m.m.x}`.slice(0, 90));
@@ -1415,13 +1511,13 @@ function openGroupForm(editId, keepWhere, makeOpen) {
   hidePanel('groups');
   showSheet('gNewSheet');
 }
-$('gnMove').onclick = () => { S.picking = 'group'; closeSheet('gNewSheet'); toast('Tap the globe where your group meets'); };
+$('gnMove').onclick = () => { S.picking = 'group'; closeSheet('gNewSheet'); hidePanel('gchat'); hidePanel('groups'); toast('Tap the globe where your group meets'); };
 $('gnGo').onclick = () => {
   const name = $('gnName').value.trim();
   if (name.length < 2) return toast('Give your group a name.', true);
   const why = checkText(name);
   if (why) return toast(why, true);
-  if (S.gnOpen && !S.gAt && !(S.me && S.me.at) && !(S.gEdit && S.groups.get(S.gEdit).place)) { S.picking = 'group'; closeSheet('gNewSheet'); return toast('Tap the globe where your group meets'); }
+  if (S.gnOpen && !S.gAt && !(S.me && S.me.at) && !(S.gEdit && S.groups.get(S.gEdit).place)) { S.picking = 'group'; closeSheet('gNewSheet'); hidePanel('gchat'); hidePanel('groups'); return toast('Tap the globe where your group meets'); }
   const at = S.gAt ? [S.gAt.lat, S.gAt.lng] : null;
   if (S.gEdit) {
     if (send({ t: 'gedit', id: S.gEdit, name, emoji: S.gnEmoji, open: S.gnOpen, at })) closeSheet('gNewSheet');
@@ -1456,10 +1552,21 @@ function gate() {
   $('enterBtn').onclick = () => { store.set('dd.gate', '2'); $('gate').hidden = true; enter(); };
 }
 if (DEMO) $('demoNote').hidden = false;
-initGlobe();
+/** The 3D library loads in the background so the Enter button, the feed and chat never wait for it. */
+function startGlobe() {
+  if (globeStarted) return;
+  globeStarted = true;
+  initGlobe();
+  if (!globe) return;
+  draw(true);
+  if (S.iss) setupISS(S.iss);
+  if (S.sel) flyTo(innerWidth < 900 ? Math.max(-80, S.sel.lat - 10) : S.sel.lat, S.sel.lng, 0.9);
+}
 gate();
 loadFeed();
 connect();
+if (typeof window.Globe === 'function' || window.__ddGlobeErr) startGlobe();
+else { window.__ddGlobe = startGlobe; setTimeout(startGlobe, 20000); } // no library after 20 s: show the plain list
 setInterval(() => { if (!DEMO && document.visibilityState === 'visible') fetch('/feed.json', { cache: 'no-store' }).then((r) => r.json()).then((j) => { setHeat(j.heat); addItems(j.items, false); }).catch(() => {}); }, 15 * M);
 window.__ddBoot = 1; // tells the plain script in index.html that the app started
 if ($('bootHelp')) $('bootHelp').hidden = true;
