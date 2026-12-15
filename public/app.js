@@ -181,7 +181,7 @@ function initGlobe() {
     g('pointsData', []); g('pointLat', 'lat'); g('pointLng', 'lng'); g('pointColor', pointColor); g('pointAltitude', (it) => (it.src === 'drop' ? 0.014 : 0.006));
     g('pointRadius', pointRadius); g('pointResolution', 6); g('pointsMerge', true); g('pointsTransitionDuration', 0);
     g('hexBinPointsData', []); g('hexBinPointLat', 'lat'); g('hexBinPointLng', 'lng'); g('hexBinPointWeight', 'w'); g('hexBinResolution', 3); g('hexMargin', 0.22);
-    g('hexAltitude', (d) => Math.min(0.11, 0.005 + Math.sqrt(d.sumWeight) * 0.0062)); g('hexTopColor', (d) => heat(d.sumWeight, 0.92));
+    g('hexAltitude', (d) => (S.heatMode === 'all' ? Math.min(0.2, 0.012 + Math.sqrt(d.sumWeight) * 0.014) : Math.min(0.11, 0.005 + Math.sqrt(d.sumWeight) * 0.0062))); g('hexTopColor', (d) => heat(d.sumWeight, 0.92));
     g('hexSideColor', (d) => heat(d.sumWeight, 0.32)); g('hexBinMerge', true); g('hexTransitionDuration', 0);
     g('ringsData', []); g('ringLat', 'lat'); g('ringLng', 'lng'); g('ringColor', (r) => (t) => `rgba(${r.rgb},${((1 - t) * r.o).toFixed(3)})`);
     g('ringMaxRadius', 'r'); g('ringPropagationSpeed', 's'); g('ringRepeatPeriod', 'p'); g('ringAltitude', 0.004);
@@ -507,6 +507,7 @@ $('heatBtn').onclick = () => {
   $('heatBtn').textContent = all ? '🔥 Heat: all time' : '🔥 Heat: now';
   const since = S.heatSince ? new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(S.heatSince) : '';
   toast(all ? `Where the most has happened${since ? ' since ' + since : ''}. The brighter and taller, the more popular.` : 'Showing what is happening right now.');
+  g('hexBinResolution', all ? 2 : 3); g('hexMargin', all ? 0.12 : 0.22); // all time: bigger, bolder tiles
   if (all && S.view.altitude < 1.6) flyTo(S.view.lat, S.view.lng, 2.2);
   draw(true);
 };
