@@ -37,5 +37,14 @@ keep explanations plain, make the change, test it, ship it.
   ticketing or "coming soon" notes. Creative spaces stay, but in the menu, not the dock.
 - Getting in must stay one tap: a single "I'm 18 or older · Enter" button. No checkbox, no sign-up.
 - After entering, people see their own area first (within 100 miles), then the world.
+- Posting is one box and one button. The section is guessed from the text (`guessKind` in `public/app.js`) and can be
+  changed with a tap; time and link sit under "More options". Sections each have their own color (`KIND`).
+  Things happening last 24 hours; posts about a place (restaurant, club, park, business, place) last 7 days.
+- Look: stylized water, not satellite photo. The globe's colors come from the shader in `setupDayNight`
+  (`WATER_GLSL`); the backdrop is the CSS `.sea` layer. Check any change to either on the real globe (step 3 above).
+- Heat map has two modes: "now" (what is on the globe) and "all time" (a running count per 1-degree square kept by
+  the server in `heat`, saved inside the 10-minute snapshot; counting began Dec 15, 2026 UTC).
+- Money comes later (Jeffrey, Dec 14 2026): promoted events that glow hotter, premium, a per-ticket fee. Build none
+  of it until he asks; anything paid must be labeled as promoted.
 - Third-party posts: excerpts only, link to the original, expire in 3 hours, respect opt-outs
   (Bluesky `!no-unauthenticated`, Mastodon `noindex`/`discoverable: false`).
