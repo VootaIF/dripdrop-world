@@ -91,3 +91,26 @@ test('reads failing at startup do not take the hub down', () => {
   assert.equal(JSON.parse(hubObj.feed()).items.length, 0);
   assert.ok(hubObj.health().storage.fail > 0);
 });
+
+test('all-time popularity: counts build up per area, ride along in the snapshot, and survive a restart', async () => {
+  const db = new DatabaseSync(':memory:');
+  const rt = makeEnv(W.Hub, db);
+  const hub = () => rt.env.HUB.get(rt.env.HUB.idFromName('earth'));
+  clock = NOW;
+  const at = (i, lat, lng) => ({ ...post(i, clock), lat, lng });
+  await hub().ingest([at(1, 35.69, -105.94), at(2, 35.7, -105.9), at(3, 48.86, 2.35)], {});
+  await hub().ingest([at(1, 35.69, -105.94)], {}); // the same post again does not count twice
+  let feed = JSON.parse(await hub().feed());
+  assert.equal(feed.heat.since, NOW);
+  assert.deepEqual(feed.heat.cells.slice(0, 2), [[36, -106, 2], [49, 2, 1]]);
+  clock = NOW + 4 * H; // the posts have expired, the history has not
+  await hub().ingest([at(4, 35.6, -106.1)], {});
+  rt.restart();
+  clock = NOW + 4 * H + M;
+  feed = JSON.parse(await hub().feed());
+  assert.deepEqual(feed.heat.cells[0], [36, -106, 3], 'history is still there after a restart');
+  assert.equal(feed.heat.since, NOW);
+  const st = await hub().health();
+  assert.ok(st.storage.w < 40, 'and it cost only a handful of writes: ' + st.storage.w);
+  rt.restart();
+});

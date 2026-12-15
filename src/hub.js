@@ -23,7 +23,9 @@ import { checkText, okLink } from '../public/moderation.js';
 import { groupMethods, GROUP_OPS } from './groups.js';
 
 const M = 6e4, H = 36e5, D = 864e5;
-export const DROP_KINDS = ['event', 'party', 'music', 'art', 'food', 'sports', 'hang', 'ask', 'market'];
+export const DROP_KINDS = ['event', 'party', 'music', 'art', 'food', 'sports', 'hang', 'ask', 'market', 'nature', 'restaurant', 'club', 'park', 'biz', 'place'];
+// Posts about a place (rather than something happening) stay on the map for a week instead of a day.
+export const PLACE_KINDS = ['restaurant', 'club', 'park', 'biz', 'place'];
 export const SPACE_KINDS = ['studio', 'venue', 'gallery', 'rehearsal', 'workshop', 'other'];
 export const LIMITS = {
   text: 240, dropText: 140, spaceName: 60, spaceText: 300, hist: 40, histAge: 30 * M,
@@ -38,7 +40,10 @@ const PRIVATE = ['dev', 'ip', 'goers'];
 // chats, groups) is saved row by row. Everything pulled from outside sources lives in memory and is saved as one
 // snapshot every few minutes; so is the feed job's bookkeeping.
 const SNAP_EVERY = 10 * M, SNAP_CHARS = 200e3, WRITE_BUDGET = 80e3;
+const HEAT_CELLS = 20000;
 const isUser = (it) => it.src === 'drop' || it.src === 'space';
+// How much one thing adds to its area's all-time popularity: what people post counts most, then real events.
+const heatWeight = (it) => (it.src === 'drop' ? 5 : it.src === 'space' ? 3 : ['bluesky', 'mastodon'].includes(it.src) ? 1 : ['usgs', 'eonet', 'gdacs'].includes(it.src) ? 1 : 3);
 const userId = (id) => /^(drop|space):/.test(id);
 
 const str = (v, n) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n) : '');
@@ -53,6 +58,7 @@ export class HubCore {
     this.bans = new Map(); this.reports = new Map(); this.itemReports = new Map(); this.noPair = new Set();
     this.seq = 0; this.lastStats = ''; this.feedCache = null; this.feedAt = 0; this.dirty = true; this.repLog = [];
     this.vol = { lastrun: 0, lastkick: 0, run: {}, srclog: {} }; this.snapAt = 0; this.snapDirty = false;
+    this.heat = new Map(); this.heatSince = 0; // all-time popularity: one running count per 1-degree square of the map
     this.gInit();
   }
 
@@ -84,8 +90,30 @@ export class HubCore {
         if (v.meter && st.meterSet) st.meterSet(v.meter);
       }
       this.snapAt = +(st.get('snap:at') || 0);
+      const h = JSON.parse(st.get('heat') || 'null');
+      if (h && Array.isArray(h.c)) {
+        this.heatSince = +h.since || now;
+        for (let i = 0; i + 2 < h.c.length; i += 3) this.heat.set(h.c[i] + ',' + h.c[i + 1], +h.c[i + 2] || 0);
+      }
       if (!this.vol.iss) { const old = JSON.parse(st.get('iss') || 'null'); if (old && old.l1 && old.l2) this.vol.iss = old; }
     } catch { /* start fresh: the feed job refills the globe within minutes */ }
+    if (!this.heatSince) { // first run with history: start the count from what is on the globe right now
+      this.heatSince = now;
+      for (const it of this.items.values()) this.bump(it.lat, it.lng, heatWeight(it));
+    }
+  }
+  /** Add to a map square's all-time count. Kept in memory and saved with the snapshot, never one write per bump. */
+  bump(lat, lng, w = 1) {
+    if (typeof lat !== 'number' || typeof lng !== 'number' || !isFinite(lat) || !isFinite(lng)) return;
+    const k = Math.round(lat) + ',' + Math.round(lng);
+    this.heat.set(k, (this.heat.get(k) || 0) + w);
+    this.snapDirty = true;
+  }
+  /** The busiest squares for the page: [[lat, lng, count], ...], hottest first. */
+  heatTop(max = 1500) {
+    const out = [];
+    for (const [k, n] of this.heat) { const i = k.indexOf(','); out.push([+k.slice(0, i), +k.slice(i + 1), Math.round(n)]); }
+    return out.sort((a, b) => b[2] - a[2]).slice(0, max);
   }
   /** Save outside items and bookkeeping in a few big rows (not one row each). Runs at most every 10 minutes. */
   snapshot(now = this.now(), force = false) {
@@ -105,6 +133,8 @@ export class HubCore {
     chunks.slice(0, 60).forEach((c, i) => st.set('snap:' + i, c));
     st.set('snap:n', Math.min(60, chunks.length));
     st.set('snap:at', now);
+    if (this.heat.size > HEAT_CELLS) for (const [lat, lng] of this.heatTop(1e9).slice(HEAT_CELLS)) this.heat.delete(lat + ',' + lng);
+    st.set('heat', JSON.stringify({ since: this.heatSince, c: this.heatTop(HEAT_CELLS).flat() }));
     st.set('vol', JSON.stringify({ ...this.vol, meter: st.meter ? st.meter() : null })); // today's counts so far, so a restart keeps counting
     if (st.get('feedv') !== '2') { if (st.purgeFeed) st.purgeFeed(); st.set('feedv', '2'); } // one-time: drop old per-row copies
     this.snapDirty = false;
@@ -206,6 +236,7 @@ export class HubCore {
     if (until) { this.send(c, { t: 'banned', until }); try { c.sock.close(); } catch { /* */ } return; }
     if (c.ok) return;
     c.ok = true;
+    if (c.at) this.bump(c.at[0], c.at[1], 1); // someone opened the app from here
     this.send(c, { t: 'init', id: c.id, me: { n: c.n, at: c.at, city: c.city, cc: c.cc }, stats: this.stats(), banner: this.store.get('banner') || '' });
     if (c.dev) this.send(c, { t: 'groups', list: this.myGroups(c.dev) });
     const since = +d.since || 0;
@@ -380,11 +411,13 @@ export class HubCore {
     if (start < now - H || start > now + 7 * D) start = now;
     c.dropT = now;
     const id = 'drop:' + rid(), p = nearest(at[0], at[1], 150);
-    const it = { id, src: 'drop', kind: DROP_KINDS.includes(d.k) ? d.k : 'event', title: x, text: '', url: link, lat: at[0], lng: at[1],
-      place: p ? p.n : 'Somewhere', cc: p ? p.cc : '', who: c.n, start, end: null, exp: Math.min(now + 8 * D, Math.max(now + 24 * H, start + 4 * H)),
+    const kind = DROP_KINDS.includes(d.k) ? d.k : 'event', isPlace = PLACE_KINDS.includes(kind);
+    if (isPlace) start = now;
+    const it = { id, src: 'drop', kind, title: x, text: '', url: link, lat: at[0], lng: at[1],
+      place: p ? p.n : 'Somewhere', cc: p ? p.cc : '', who: c.n, start, end: null, exp: isPlace ? now + 7 * D : Math.min(now + 8 * D, Math.max(now + 24 * H, start + 4 * H)),
       ts: now, u: now, room: eventRoom(id), going: 0, goers: [], dev: c.dev, ip: c.ip };
     this.ingest([it]);
-    this.send(c, { t: 'ok', x: 'Dropped! It glows on the globe for 24 hours.', id });
+    this.send(c, { t: 'ok', x: isPlace ? 'Posted! It stays on the map for 7 days.' : 'Posted! It glows on the map for 24 hours.', id });
   }
   space(c, d, now) {
     const name = str(d.name, LIMITS.spaceName), x = str(d.x, LIMITS.spaceText), price = str(d.price, 40);
@@ -452,6 +485,7 @@ export class HubCore {
       const old = this.items.get(it.id);
       if (old && old.title === it.title && old.start === it.start && old.exp === it.exp && old.text === it.text) continue;
       const next = old ? { ...it, ts: old.ts, u: now, going: old.going, goers: old.goers } : { ...it, u: now };
+      if (!old) this.bump(it.lat, it.lng, heatWeight(it));
       this.items.set(it.id, next);
       this.save(next);
       fresh.push(next);
@@ -509,7 +543,7 @@ export class HubCore {
     if (this.feedCache && (!this.dirty || now - this.feedAt < 10e3)) return this.feedCache;
     const rank = (it) => (it.src === 'drop' || it.src === 'space' ? 0 : 1) * 1e13 + Math.abs((it.start || it.ts) - now);
     const items = [...this.items.values()].filter((it) => it.exp > now).sort((a, b) => rank(a) - rank(b)).slice(0, LIMITS.feedMax).map((it) => this.pub(it));
-    this.feedCache = JSON.stringify({ ts: now, items, iss: this.vol.iss || null });
+    this.feedCache = JSON.stringify({ ts: now, items, iss: this.vol.iss || null, heat: { since: this.heatSince, cells: this.heatTop() } });
     this.feedAt = now; this.dirty = false;
     return this.feedCache;
   }

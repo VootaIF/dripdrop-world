@@ -119,6 +119,15 @@ test('drops: post, see it live, RSVP, limits, report to remove, delete own', () 
   assert.ok(seen.exp >= w.now() + 24 * H - 1);
   assert.equal(seen.dev, undefined, 'device ids never leave the server');
   assert.ok(JSON.parse(w.hub.feedJSON()).items.some((i) => i.id === ok.id));
+  // posts about a place (restaurant, club, park, business, place) stay a week instead of a day
+  const loc = w.join({ dev: 'local' });
+  loc.say({ t: 'drop', x: 'Best tacos in town, cash only', k: 'restaurant', at: [35.66, -105.96], start: w.now() + 3 * H });
+  assert.match(loc.last('ok').x, /7 days/);
+  const spot = b.last('items').items[0];
+  assert.equal(spot.kind, 'restaurant');
+  assert.ok(spot.exp >= w.now() + 7 * 24 * H - 1 && spot.start <= w.now(), 'a week on the map, starting now');
+  loc.say({ t: 'drop', x: 'Made up section falls back to event', k: 'nonsense', at: [35.66, -105.96] });
+  assert.match(loc.last('err').x, /minute/);
   b.say({ t: 'going', id: ok.id });
   assert.equal(a.last('items').items[0].going, 1);
   a.say({ t: 'drop', x: 'another one', at: [35, -106] });

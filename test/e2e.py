@@ -90,7 +90,7 @@ async def main():
         n_items = await page.eval_on_selector_all('#pList .card', 'els => els.length')
         check('place card lists what is happening there', n_items >= 3, n_items)
         first = await page.text_content('#pList .card .t')
-        check('drops come first', (await page.text_content('#pList .card .tag')) == 'Drop', first)
+        check('posts from people come first, labeled with their section', (await page.text_content('#pList .card .tag')).startswith('💧'), first)
         await page.screenshot(path=str(SHOTS / '03_place.png'))
 
         # open an item
@@ -158,7 +158,9 @@ async def main():
         await page.wait_for_timeout(400)
         check('drop composer opens', await page.is_visible('#dropSheet.show'))
         await page.fill('#dText', 'Test drop: free show at the plaza')
-        await page.click('#dKinds .chip:has-text("Music")')
+        picked = await page.text_content('#dKinds .chip.on')
+        check('the section is picked from what you typed', 'Music' in picked, picked)
+        await page.click('#dMore summary')
         await page.click('#dWhen .chip:has-text("Tonight")')
         await page.fill('#dLink', 'tickets.example.com/show')
         await page.screenshot(path=str(SHOTS / '08_drop.png'))
@@ -179,6 +181,24 @@ async def main():
         await page.wait_for_timeout(500)
         check('picking a spot reopens the composer with that place', 'Paris' in await page.text_content('#dWhere'))
         await page.click('#dropSheet [data-close="dropSheet"]')
+
+        chips = await page.evaluate('(() => [...document.querySelectorAll("#filters .chip")].filter(c => !c.hidden).map(c => c.dataset.f))()')
+        check('sections for food and places show up', 'food' in chips and 'places' in chips and 'night' in chips, chips)
+        await page.click('#filters [data-f="places"]')
+        await page.wait_for_timeout(300)
+        n_places = await page.evaluate('window.__dd.globe.__st.layers.pointsData.length')
+        check('places section shows only places', 0 < n_places < 40, n_places)
+        await page.click('#filters [data-f="all"]')
+
+        # heat map: now, or all time
+        await page.click('#heatBtn')
+        await page.wait_for_timeout(500)
+        hm = await page.evaluate('(() => { const d = window.__dd; return { mode: d.S.heatMode, cells: d.S.heat.length, hexes: d.globe.__st.layers.hexBinPointsData.length, label: document.querySelector("#heatBtn").textContent } })()')
+        check('heat switch shows all-time popularity', hm['mode'] == 'all' and hm['cells'] > 20 and hm['hexes'] == hm['cells'] and 'all time' in hm['label'], hm)
+        await page.screenshot(path=str(SHOTS / '02b_heat_all_time.png'))
+        await page.click('#heatBtn')
+        await page.wait_for_timeout(300)
+        check('and back to right now', await page.evaluate('window.__dd.S.heatMode') == 'now')
 
         # chat button goes straight to your city's chat
         await page.click('#chatBtn')
@@ -261,6 +281,17 @@ async def main():
         await p2.goto(base + '&room=tokyo')
         await p2.wait_for_timeout(1800)
         check('old room links (?room=tokyo) open the Tokyo chat', await p2.is_visible('#chat.show') and 'Tokyo' in await p2.text_content('#chName'))
+        await p2.click('#chBack')
+        await p2.wait_for_timeout(400)
+        # quick post: one box, one button; a post about a place goes in its own section with its own color
+        await p2.click('#dropBtn')
+        await p2.fill('#dText', 'Best tacos in town, cash only')
+        check('a restaurant post is sorted into Restaurant', 'Restaurant' in await p2.text_content('#dKinds .chip.on'), await p2.text_content('#dKinds .chip.on'))
+        check('time and link stay tucked away', not await p2.is_visible('#dLink'))
+        await p2.click('#dGo')
+        await p2.wait_for_timeout(700)
+        taco = await p2.evaluate('(() => { const d = window.__dd; const it = [...d.S.items.values()].find(i => i.title.startsWith("Best tacos")); return it && { kind: it.kind, days: (it.exp - Date.now()) / 864e5, color: d.globe.__st.calls.pointColor(it) } })()')
+        check('posted in two taps, stays a week, has the restaurant color', taco and taco['kind'] == 'restaurant' and taco['days'] > 6.9 and taco['color'] == '#ffa56b', taco)
         await p2.close()
 
         # groups: start one, a friend joins from the link, chat, meet another crew

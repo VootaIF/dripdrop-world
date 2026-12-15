@@ -38,6 +38,21 @@
   a { color: var(--aqua); }
   [hidden] { display: none !important; }
   #globe { position: fixed; inset: 0; touch-action: none; }
+  /* The water behind the globe: deep blue, slow drifting light, a few rising bubbles. Pure CSS, no images. */
+  .sea { position: fixed; top: 0; right: 0; bottom: 0; left: 0; overflow: hidden; pointer-events: none;
+    background: radial-gradient(90% 60% at 50% -10%, #1b86c9 0%, rgba(27,134,201,0) 60%), linear-gradient(180deg, #0a4d8c 0%, #06305f 38%, #031a38 72%, #020b16 100%); }
+  .sea i { position: absolute; border-radius: 50%; filter: blur(50px); opacity: 0.5; will-change: transform; }
+  .sea i:nth-child(1) { width: 70vmax; height: 34vmax; left: -20vmax; top: -8vmax; background: #35c8f2; animation: drift 26s ease-in-out infinite alternate; }
+  .sea i:nth-child(2) { width: 60vmax; height: 30vmax; right: -24vmax; top: 22vmax; background: #1f7fd6; animation: drift 34s ease-in-out infinite alternate-reverse; }
+  .sea i:nth-child(3) { width: 80vmax; height: 30vmax; left: -10vmax; bottom: -16vmax; background: #0c3f86; opacity: 0.6; animation: drift 40s ease-in-out infinite alternate; }
+  .sea b { position: absolute; bottom: -24px; width: 10px; height: 10px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.5);
+    background: radial-gradient(circle at 30% 30%, rgba(255,255,255,0.7), rgba(255,255,255,0.05) 60%); opacity: 0; animation: rise 16s linear infinite; }
+  .sea b:nth-of-type(1) { left: 8%; animation-delay: 0s; } .sea b:nth-of-type(2) { left: 22%; width: 6px; height: 6px; animation-delay: 5s; animation-duration: 19s; }
+  .sea b:nth-of-type(3) { left: 71%; width: 14px; height: 14px; animation-delay: 2s; animation-duration: 22s; } .sea b:nth-of-type(4) { left: 88%; width: 7px; height: 7px; animation-delay: 9s; }
+  .sea b:nth-of-type(5) { left: 47%; width: 5px; height: 5px; animation-delay: 12s; animation-duration: 25s; } .sea b:nth-of-type(6) { left: 60%; animation-delay: 7s; animation-duration: 18s; }
+  @keyframes drift { from { transform: translate3d(0, 0, 0) scale(1); } to { transform: translate3d(9vmax, 5vmax, 0) scale(1.15); } }
+  @keyframes rise { 0% { transform: translate3d(0, 0, 0); opacity: 0; } 10% { opacity: 0.55; } 85% { opacity: 0.4; } 100% { transform: translate3d(3vw, -112vh, 0); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .sea i, .sea b { animation: none; } .sea b { display: none; } }
   .glass {
     background: var(--glass); border: 1px solid var(--line);
     backdrop-filter: blur(16px) saturate(150%); -webkit-backdrop-filter: blur(16px) saturate(150%);
@@ -199,6 +214,15 @@
   /* ---------- overlays ---------- */
   .overlay { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 20; display: grid; place-items: center; padding: 20px; overflow-y: auto; background: radial-gradient(90% 60% at 50% 40%, rgba(10,58,92,0.6), rgba(2,11,22,0.9)); }
   .ocard { width: 100%; max-width: 420px; border-radius: 28px; padding: 24px 20px; max-height: 92vh; max-height: 92dvh; overflow-y: auto; }
+  .opts.hscroll { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -14px; padding: 2px 14px 4px; }
+  .opts.hscroll::-webkit-scrollbar { display: none; }
+  .opts.hscroll .chip { flex: none; }
+  .auto { font-weight: 500; opacity: 0.7; }
+  .more { margin-top: 10px; }
+  .more summary { cursor: pointer; font-size: 13px; color: var(--muted); padding: 8px 0; }
+  .heat-btn { position: fixed; z-index: 4; right: 12px; top: calc(var(--top) + 146px); font-size: 12.5px; font-weight: 750; padding: 7px 12px; border-radius: 999px; cursor: pointer; appearance: none; color: var(--ink); }
+  .heat-btn.on { color: #032033; background: linear-gradient(180deg, #ffe9b0 0%, #ffb37a 55%, #ff8a7a 100%); border-color: rgba(255,255,255,0.85); }
+  body.sheet-open .heat-btn { opacity: 0; pointer-events: none; }
   .btn.enter { font-size: 18px; padding: 16px 14px; min-height: 58px; }
   .fine { text-align: center; font-size: 13px; color: var(--muted); margin: 12px 0 0; }
   .fine a { color: inherit; text-decoration: underline; }
@@ -240,6 +264,7 @@
     <symbol id="drop" viewBox="0 0 64 64"><path d="M32 4C32 4 12 28 12 40a20 20 0 0 0 40 0C52 28 32 4 32 4z" fill="url(#dg)"/><ellipse cx="25" cy="38" rx="4" ry="7" fill="#fff" opacity=".7"/></symbol>
   </defs>
 </svg>
+<div class="sea" aria-hidden="true"><i></i><i></i><i></i><b></b><b></b><b></b><b></b><b></b><b></b></div>
 <div id="globe" aria-label="Live globe of what's happening"></div>
 <div class="places" id="placeList" hidden></div>
 
@@ -255,14 +280,19 @@
   <button class="chip" data-f="music">🎵 Music <small id="cMusic"></small></button>
   <button class="chip" data-f="arts">🎨 Arts <small id="cArts"></small></button>
   <button class="chip" data-f="sports">🏟️ Sports <small id="cSports"></small></button>
-  <button class="chip" data-f="food">🍜 Food &amp; markets <small id="cFood"></small></button>
+  <button class="chip" data-f="food">🍜 Food <small id="cFood"></small></button>
+  <button class="chip" data-f="night">🪩 Nightlife <small id="cNight"></small></button>
+  <button class="chip" data-f="parks">🌳 Parks &amp; outdoors <small id="cParks"></small></button>
+  <button class="chip" data-f="biz">🏪 Business <small id="cBiz"></small></button>
+  <button class="chip" data-f="places">📌 Places <small id="cPlaces"></small></button>
   <button class="chip" data-f="news">📣 News <small id="cNews"></small></button>
   <button class="chip" data-f="nature">🌋 Earth <small id="cNature"></small></button>
   <button class="chip" data-f="people">💬 People <small id="cPeople"></small></button>
-  <button class="chip" data-f="drops">💧 Drops <small id="cDrops"></small></button>
+  <button class="chip" data-f="drops">💧 Posts <small id="cDrops"></small></button>
 </nav>
 <div class="banner glass" id="banner" hidden><span id="bannerText"></span><button id="bannerX" aria-label="Dismiss">×</button></div>
 <div class="demo" id="demoNote" hidden>Preview with sample data. The live site uses real feeds.</div>
+<button class="heat-btn glass" id="heatBtn" aria-pressed="false">🔥 Heat: now</button>
 <div class="hint" id="hint">👆 Spin the globe · tap any glowing spot</div>
 
 <nav class="dock glass" id="dock">
@@ -310,15 +340,17 @@
 <!-- drop composer -->
 <section class="sheet glass" id="dropSheet" aria-label="Drop something">
   <div class="grab" data-close="dropSheet"></div>
-  <div class="head"><svg width="34" height="34"><use href="#drop"/></svg><div><h2>Drop it</h2><div class="sub">Everyone sees it on the globe for 24 hours</div></div><button class="icon x" data-close="dropSheet" aria-label="Close">×</button></div>
+  <div class="head"><svg width="34" height="34"><use href="#drop"/></svg><div><h2>Put it on the map</h2><div class="sub">One line is enough. Everyone nearby sees it.</div></div><button class="icon x" data-close="dropSheet" aria-label="Close">×</button></div>
   <div class="body">
-    <label class="field"><span>What's happening?</span><textarea class="input" id="dText" maxlength="140" placeholder="Rooftop show at 9, free entry. Night market on Canyon Rd…"></textarea><div class="count" id="dCount">0/140</div></label>
-    <div class="field"><span>What kind?</span><div class="opts" id="dKinds"></div></div>
-    <div class="field"><span>When?</span><div class="opts" id="dWhen"></div><input class="input" type="datetime-local" id="dPick" hidden></div>
-    <div class="field"><span>Where?</span><div class="where"><b id="dWhere">Your area</b><button class="btn small" id="dMove">Pick on globe</button></div></div>
-    <label class="field"><span>Link for tickets or info (optional)</span><input class="input" id="dLink" inputmode="url" placeholder="https://…" maxlength="300"></label>
-    <button class="btn primary wide" id="dGo" style="margin-top:14px">💧 Drop it</button>
-    <div class="note">Drops are public and anonymous. Don't post anyone's home address or private info.</div>
+    <label class="field"><span>What's happening, or what's good here?</span><textarea class="input" id="dText" maxlength="140" placeholder="Rooftop show at 9, free entry · Best tacos in town · Trail is clear and the aspens are gold"></textarea><div class="count" id="dCount">0/140</div></label>
+    <div class="field"><span>Section <small id="dAuto" class="auto"></small></span><div class="opts hscroll" id="dKinds"></div></div>
+    <div class="field"><div class="where"><b id="dWhere">Your area</b><button class="btn small" id="dMove">Pick on globe</button></div></div>
+    <button class="btn primary wide" id="dGo" style="margin-top:12px">💧 Post it</button>
+    <details class="more" id="dMore"><summary>More options: time and link</summary>
+      <div class="field"><span>When?</span><div class="opts" id="dWhen"></div><input class="input" type="datetime-local" id="dPick" hidden></div>
+      <label class="field"><span>Link for info (optional)</span><input class="input" id="dLink" inputmode="url" placeholder="https://…" maxlength="300"></label>
+    </details>
+    <div class="note">Posts are public and anonymous. Things happening glow for 24 hours; places stay for 7 days. Don't post anyone's home address or private info.</div>
   </div>
 </section>
 

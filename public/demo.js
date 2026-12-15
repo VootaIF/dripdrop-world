@@ -58,7 +58,11 @@ export function demoFeed() {
     const p = byId.get(id);
     add({ id: 'space:demo' + n++, src: 'space', kind, title, text, price, cap: 20, lat: p.lat - 0.01, lng: p.lng + 0.01, place: p.n, cc: p.cc, who: 'Sample host', start: now, exp: now + 7 * 24 * H });
   }
-  return { ts: now, items, iss: null };
+  // sample all-time popularity: every sample thing counts, and a few cities have a long history
+  const cells = new Map();
+  for (const it of items) { const k = Math.round(it.lat) + ',' + Math.round(it.lng); cells.set(k, (cells.get(k) || 0) + 3 + Math.floor(rnd() * 40)); }
+  const heat = { since: now - 30 * 24 * H, cells: [...cells].map(([k, v]) => [...k.split(',').map(Number), v]).sort((a, b) => b[2] - a[2]) };
+  return { ts: now, items, iss: null, heat };
 }
 
 /** A WebSocket-like object backed by the real hub, with a few sample people around. */

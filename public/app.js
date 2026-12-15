@@ -47,13 +47,34 @@ const KIND = {
   food: K('Food', '🍜', '#ffb38a', 'events'), event: K('Event', '📍', '#5fe3ff', 'events'), launch: K('Launch', '🚀', '#ffffff', 'events'),
   hang: K('Hangout', '🛋️', '#7dd3ff', 'events'),
   studio: K('Studio', '🎨', '#ffd166', 'spaces'), venue: K('Venue', '🎤', '#ff7ad9', 'spaces'), gallery: K('Gallery', '🖼️', '#ffe08a', 'spaces'),
+  restaurant: K('Restaurant', '🍽️', '#ffa56b', 'places'), club: K('Club or bar', '🪩', '#d48bff', 'places'), park: K('Park or outdoors', '🌳', '#8ef58e', 'places'),
+  biz: K('Business', '🏪', '#ffd84d', 'places'), place: K('Place', '📌', '#6fb6ff', 'places'),
   rehearsal: K('Rehearsal room', '🥁', '#7dffcf', 'spaces'), workshop: K('Workshop', '🛠️', '#ffb38a', 'spaces'), other: K('Space', '🏠', '#5fe3ff', 'spaces'),
 };
 const kindOf = (it) => KIND[it.kind] || KIND.event;
 const SRC = { bluesky: 'Bluesky', mastodon: 'Mastodon', usgs: 'USGS', eonet: 'NASA EONET', gdacs: 'GDACS', launch: 'Launch Library 2', nyc: 'NYC Open Data',
   wikidata: 'Wikidata', ticketmaster: 'Ticketmaster', seatgeek: 'SeatGeek', drop: 'DRIP DROP', space: 'DRIP DROP' };
-const DROP_KINDS = [['event', '📍 Event'], ['party', '🎉 Party'], ['music', '🎵 Music'], ['art', '🎨 Art'], ['food', '🍜 Food'], ['sports', '🏟️ Sports'],
-  ['hang', '🛋️ Hangout'], ['market', '🛍️ Market'], ['ask', '❓ Question']];
+// The sections people can post in. The first group is things happening (24 hours); the PLACE ones are spots worth knowing (7 days).
+const DROP_KINDS = [['event', '📍 Event'], ['party', '🎉 Party'], ['music', '🎵 Music'], ['art', '🎨 Art'], ['sports', '🏟️ Sports'], ['food', '🍜 Food'],
+  ['market', '🛍️ Market'], ['hang', '🛋️ Hangout'], ['nature', '🌿 Nature'], ['restaurant', '🍽️ Restaurant'], ['club', '🪩 Club or bar'], ['park', '🌳 Park'],
+  ['biz', '🏪 Business'], ['place', '📌 Place'], ['ask', '❓ Question']];
+const PLACE_KINDS = new Set(['restaurant', 'club', 'park', 'biz', 'place']);
+/** Guess the section from what someone typed, so posting is one box and one button. They can still tap another section. */
+function guessKind(t) {
+  t = t.toLowerCase();
+  const T = [['ask', /\?\s*$|^(anyone|does anybody|where can|who knows|what's|whats|is there)\b/],
+    ['music', /concert|live music|\bband\b|\bdj\b|\bgig\b|open mic|karaoke|\bset\b|festival|\bshow\b/], ['party', /party|rave|kickback|birthday|celebrat/],
+    ['art', /gallery|exhibit|\bart\b|opening night|museum|theat(er|re)|comedy|film|screening|poetry/], ['sports', /\bgame\b|match|\brace\b|marathon|tournament|pickup|stadium|\bgym\b/],
+    ['market', /market|flea|bazaar|pop[- ]?up|yard sale|garage sale|craft fair/],
+    ['restaurant', /restaurant|diner|cafe|café|coffee shop|taqueria|pizzeria|bakery|best (tacos|pizza|burgers?|ramen|sushi|bbq|coffee)|menu\b/],
+    ['food', /food truck|cookout|bbq|potluck|brunch|tacos|pizza|free food|tasting/],
+    ['club', /\b(club|bar|pub|brewery|lounge|speakeasy|tavern|cantina|happy hour)\b/], ['park', /\b(park|trail|hike|hiking|beach|lake|river|campground|playground|garden|overlook|skate ?park)\b/],
+    ['nature', /sunset|sunrise|snow|storm|rainbow|wildlife|aurora|meteor|bloom|wildflower|\belk\b|\bdeer\b|\bbear\b|eagle/],
+    ['biz', /\b(shop|store|sale|grand opening|now open|hiring|salon|barber|studio|boutique|repair)\b/],
+    ['place', /\b(venue|hall|plaza|library|church|community center)\b/], ['hang', /hang ?out|chill|meet ?up|game night|study group/]];
+  for (const [k, rx] of T) if (rx.test(t)) return k;
+  return 'event';
+}
 const SPACE_KINDS = [['studio', '🎨 Studio'], ['venue', '🎤 Venue'], ['gallery', '🖼️ Gallery'], ['rehearsal', '🥁 Rehearsal'], ['workshop', '🛠️ Workshop'], ['other', '🏠 Other']];
 const EVENTY = new Set(['event', 'party', 'music', 'art', 'food', 'sports', 'hang', 'market']);
 const groupOf = (it) => (it.src === 'space' ? 'spaces' : it.src === 'drop' ? 'drops' : kindOf(it).group);
@@ -64,14 +85,19 @@ const FILTERS = {
   music: (it) => it.kind === 'music',
   arts: (it) => it.src !== 'space' && (it.kind === 'arts' || it.kind === 'art'),
   sports: (it) => it.kind === 'sports',
-  food: (it) => it.kind === 'food' || it.kind === 'market',
+  food: (it) => it.kind === 'food' || it.kind === 'market' || it.kind === 'restaurant',
+  night: (it) => it.kind === 'club' || it.kind === 'party',
+  parks: (it) => it.kind === 'park' || (it.src === 'drop' && it.kind === 'nature'),
+  biz: (it) => it.kind === 'biz',
+  places: (it) => PLACE_KINDS.has(it.kind) || it.src === 'space',
   news: (it) => it.kind === 'news' || it.kind === 'weather',
-  nature: (it) => it._g === 'nature',
+  nature: (it) => kindOf(it).group === 'nature' && it.src !== 'drop',
   people: (it) => it.kind === 'post' || it.kind === 'ask',
   drops: (it) => it.src === 'drop',
   spaces: (it) => it.src === 'space',
 };
-const CHIP_IDS = { all: 'cAll', events: 'cEvents', music: 'cMusic', arts: 'cArts', sports: 'cSports', food: 'cFood', news: 'cNews', nature: 'cNature', people: 'cPeople', drops: 'cDrops' };
+const CHIP_IDS = { all: 'cAll', events: 'cEvents', music: 'cMusic', arts: 'cArts', sports: 'cSports', food: 'cFood', night: 'cNight', parks: 'cParks', biz: 'cBiz', places: 'cPlaces',
+  news: 'cNews', nature: 'cNature', people: 'cPeople', drops: 'cDrops' };
 const WEIGHT = (it) => (it.src === 'drop' ? 5 : it.src === 'space' ? 2 : it.kind === 'quake' ? (it.mag >= 4.5 ? 3 : it.mag >= 3 ? 1.2 : 0.5)
   : it._g === 'events' ? 2.5 : it._g === 'nature' ? 1.8 : it.kind === 'news' ? 1.5 : 1);
 const hexRgb = (h) => { const n = parseInt(h.slice(1), 16); return `${(n >> 16) & 255},${(n >> 8) & 255},${n & 255}`; };
@@ -82,7 +108,7 @@ const S = {
   filter: 'all', ws: null, live: false, retry: 0, banned: false, view: { lat: 25, lng: -40, altitude: 2.4 },
   sel: null, tier: 0, shown: 40, item: null, room: null, hidden: new Set(), menuFor: null,
   meet: 'idle', meetMode: 'any', partner: null, picking: null, dropAt: null, spaceAt: null, dropKind: 'event', spaceKind: 'studio',
-  dropWhen: 'now', contactKind: 'feedback', spaceFilter: 'all', recent: [], arcs: [], taps: [], tickQ: [], tickI: 0, hydrated: false,
+  dropWhen: 'now', dropAuto: true, heat: [], heatSince: 0, heatMax: 1, heatMode: 'now', contactKind: 'feedback', spaceFilter: 'all', recent: [], arcs: [], taps: [], tickQ: [], tickI: 0, hydrated: false,
   feedTries: 0, entered: false, areaShown: false,
 };
 
@@ -101,6 +127,7 @@ const timeFmt = new Intl.DateTimeFormat(undefined, { weekday: 'short', hour: 'nu
 function whenText(it) {
   const now = Date.now();
   if (it.src === 'space') return 'Listed ' + ago(it.ts);
+  if (it.src === 'drop' && PLACE_KINDS.has(it.kind)) return 'Posted ' + ago(it.ts);
   if (it.start && it.start > now + 10 * M) return 'Starts ' + timeFmt.format(it.start);
   if (it.start && it.end && it.end > now && it.start <= now) return 'Happening now';
   if (it.start && ['drop', 'nyc', 'launch', 'ticketmaster', 'seatgeek', 'wikidata'].includes(it.src) && now - it.start < 3 * H) return it.start > now - 10 * M ? 'Now' : 'Started ' + ago(it.start);
@@ -147,8 +174,8 @@ function initGlobe() {
   try {
     const el = $('globe');
     globe = new window.Globe(el, { animateIn: true, rendererConfig: { antialias: true, alpha: true, powerPreference: 'high-performance' } });
-    g('globeImageUrl', TEX + 'earth-blue-marble.jpg'); g('bumpImageUrl', TEX + 'earth-topology.png'); g('backgroundImageUrl', TEX + 'night-sky.png');
-    g('showAtmosphere', true); g('atmosphereColor', '#5fe3ff'); g('atmosphereAltitude', 0.19);
+    g('globeImageUrl', TEX + 'earth-blue-marble.jpg'); g('bumpImageUrl', TEX + 'earth-topology.png'); g('backgroundColor', 'rgba(0,0,0,0)'); // the page's water shows through
+    g('showAtmosphere', true); g('atmosphereColor', '#7df0ff'); g('atmosphereAltitude', 0.22);
     g('width', innerWidth); g('height', innerHeight);
     g('enablePointerInteraction', false);
     g('pointsData', []); g('pointLat', 'lat'); g('pointLng', 'lng'); g('pointColor', pointColor); g('pointAltitude', (it) => (it.src === 'drop' ? 0.014 : 0.006));
@@ -195,35 +222,71 @@ function pointRadius(it) {
 }
 function pointColor(it) { return it.id === (S.item && S.item.id) ? '#ffffff' : kindOf(it).color; }
 
-/** Day and night: blend NASA's city-lights map onto the dark side, where the sun really is right now. */
-function setupDayNight() {
+/** One texture from the CDN; resolves to null if it can't load, so the globe still works without it. */
+function loadTex(url, Tex, like) {
+  return new Promise((res) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => { try { const t = new Tex(img); if ('colorSpace' in like) t.colorSpace = like.colorSpace; t.needsUpdate = true; res(t); } catch { res(null); } };
+    img.onerror = () => res(null);
+    img.src = url;
+  });
+}
+/** The water look. The satellite photo is only used to tell land from sea and for relief; the colors are ours:
+ *  a pool-blue ocean with slow moving light on it, glassy teal land with a glowing shoreline, and real day and night
+ *  (city lights on the dark side, where the sun really is right now). */
+const WATER_GLSL = `
+  {
+    vec3 ddN = normalize(vWorldN);
+    vec3 ddPhoto = diffuseColor.rgb;
+    float ddLum = dot(ddPhoto, vec3(0.299, 0.587, 0.114));
+    float ddByColor = smoothstep(0.0, 0.02, ddPhoto.b - max(ddPhoto.r, ddPhoto.g) * 1.05);
+    float ddW = mix(ddByColor, texture2D(waterMap, vUvN).r, ddHasMask);
+    float ddR1 = sin(ddN.x * 38.0 + ddTime * 0.55 + sin(ddN.y * 31.0 - ddTime * 0.35) * 1.7);
+    float ddR2 = sin(ddN.z * 34.0 - ddTime * 0.45 + sin(ddN.x * 27.0 + ddTime * 0.30) * 1.7);
+    float ddR3 = sin(ddN.y * 44.0 + ddTime * 0.40 + sin(ddN.z * 23.0 - ddTime * 0.25) * 1.7);
+    float ddCaustic = pow(clamp((ddR1 * ddR2 + ddR2 * ddR3 + ddR3 * ddR1) / 3.0 * 0.5 + 0.5, 0.0, 1.0), 3.0);
+    float ddSwell = 0.5 + 0.5 * sin(ddN.y * 6.0 + ddTime * 0.12 + ddN.x * 3.0);
+    vec3 ddSea = mix(vec3(0.002, 0.023, 0.139), vec3(0.005, 0.156, 0.578), clamp(ddSwell * 0.6 + ddLum * 2.0, 0.0, 1.0));
+    ddSea += ddCaustic * vec3(0.10, 0.45, 0.55) * 0.5;
+    vec3 ddLand = mix(vec3(0.019, 0.305, 0.376), vec3(0.188, 0.680, 0.644), smoothstep(0.02, 0.35, ddLum));
+    float ddCoast = 1.0 - abs(ddW * 2.0 - 1.0);
+    vec3 ddCol = mix(ddLand, ddSea, ddW) + ddCoast * vec3(0.30, 0.80, 0.90) * 0.3;
+    ddNight = 1.0 - smoothstep(-0.2, 0.08, dot(ddN, sunDir));
+    diffuseColor.rgb = ddCol * mix(1.0, 0.22, ddNight);
+  }`;
+async function setupDayNight() {
   try {
     mat = globe.globeMaterial();
     if (!mat || !mat.map || mat.userData.dd) return;
+    mat.userData.dd = true;
     const V3 = globe.camera().position.constructor, Tex = mat.map.constructor;
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => {
-      const night = new Tex(img);
-      if ('colorSpace' in mat.map) night.colorSpace = mat.map.colorSpace;
-      night.needsUpdate = true;
-      sunUniform = { value: new V3(1, 0, 0) };
-      mat.userData.dd = true;
-      mat.onBeforeCompile = (shader) => {
-        shader.uniforms.nightMap = { value: night };
-        shader.uniforms.sunDir = sunUniform;
-        // World-space surface direction vs. the sun's direction: no camera math involved.
-        shader.vertexShader = 'varying vec2 vUvN;\nvarying vec3 vWorldN;\n' + shader.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n  vUvN = uv;\n  vWorldN = normalize(mat3(modelMatrix) * normal);');
-        shader.fragmentShader = 'uniform sampler2D nightMap;\nuniform vec3 sunDir;\nvarying vec2 vUvN;\nvarying vec3 vWorldN;\nfloat ddNight = 0.0;\n' + shader.fragmentShader
-          .replace('#include <map_fragment>', '#include <map_fragment>\n  ddNight = 1.0 - smoothstep(-0.2, 0.08, dot(normalize(vWorldN), sunDir));\n  diffuseColor.rgb *= mix(1.0, 0.07, ddNight);')
-          .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += texture2D(nightMap, vUvN).rgb * ddNight * 1.6;');
-      };
-      mat.needsUpdate = true;
-      updateSun();
-      setInterval(updateSun, 60e3);
+    const [night, water] = await Promise.all([loadTex(TEX + 'earth-night.jpg', Tex, mat.map), loadTex(TEX + 'earth-water.png', Tex, mat.map)]);
+    const blank = () => { const c = document.createElement('canvas'); c.width = c.height = 1; c.getContext('2d').fillRect(0, 0, 1, 1); const t = new Tex(c); t.needsUpdate = true; return t; };
+    sunUniform = { value: new V3(1, 0, 0) };
+    const time = { value: 0 };
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.nightMap = { value: night || blank() };
+      shader.uniforms.waterMap = { value: water || blank() };
+      shader.uniforms.ddHasMask = { value: water ? 1 : 0 };
+      shader.uniforms.ddTime = time;
+      shader.uniforms.sunDir = sunUniform;
+      // World-space surface direction vs. the sun's direction: no camera math involved.
+      shader.vertexShader = 'varying vec2 vUvN;\nvarying vec3 vWorldN;\n' + shader.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n  vUvN = uv;\n  vWorldN = normalize(mat3(modelMatrix) * normal);');
+      shader.fragmentShader = 'uniform sampler2D nightMap;\nuniform sampler2D waterMap;\nuniform vec3 sunDir;\nuniform float ddTime;\nuniform float ddHasMask;\nvarying vec2 vUvN;\nvarying vec3 vWorldN;\nfloat ddNight = 0.0;\n' + shader.fragmentShader
+        .replace('#include <map_fragment>', '#include <map_fragment>\n' + WATER_GLSL)
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += texture2D(nightMap, vUvN).rgb * vec3(1.0, 0.93, 0.78) * ddNight * 1.5;');
     };
-    img.src = TEX + 'earth-night.jpg';
-  } catch (e) { console.warn('day/night off', e); }
+    try { // a soft glint where the light hits open water
+      if (water && mat.specular && 'shininess' in mat) { mat.specularMap = water; mat.specular.set(0x2f6f8f); mat.shininess = 24; }
+    } catch { /* plain water is fine */ }
+    mat.needsUpdate = true;
+    updateSun();
+    setInterval(updateSun, 60e3);
+    const still = matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const flow = () => { time.value = (performance.now() / 1000) % 3600; if (!still) requestAnimationFrame(flow); };
+    flow();
+  } catch (e) { console.warn('water look off', e); }
 }
 function updateSun() {
   if (!sunUniform || !globe) return;
@@ -295,8 +358,13 @@ function draw(force) {
     const vis = visible();
     g('pointsData', vis.length > 2600 ? vis.slice(0, 2600) : vis);
     const far = S.view.altitude > 1.15;
-    const heatPts = far ? vis.map((it) => ({ lat: it.lat, lng: it.lng, w: WEIGHT(it) })) : [];
-    if (far) for (const [lat, lng, n] of S.stats.cells) heatPts.push({ lat, lng, w: 3 * n });
+    let heatPts = [];
+    if (S.heatMode === 'all') { // all time: every area's running total, whatever section is picked
+      if (S.view.altitude > 0.5) heatPts = S.heat.map(([lat, lng, n]) => ({ lat, lng, w: 1 + 62 * n / S.heatMax }));
+    } else if (far) {
+      heatPts = vis.map((it) => ({ lat: it.lat, lng: it.lng, w: WEIGHT(it) }));
+      for (const [lat, lng, n] of S.stats.cells) heatPts.push({ lat, lng, w: 3 * n });
+    }
     g('hexBinPointsData', heatPts);
     const kept = [], gap = far ? 260 : S.view.altitude > 0.6 ? 70 : 25;
     for (const h of hotPlaces(vis)) {
@@ -420,12 +488,35 @@ function counts() {
   }
   liveText();
 }
+/** All-time popularity from the server: [[lat, lng, count], ...] for the busiest areas, and when counting began. */
+function setHeat(h) {
+  if (!h || !Array.isArray(h.cells)) return;
+  S.heat = h.cells; S.heatSince = h.since || 0;
+  S.heatMax = Math.max(1, ...h.cells.slice(0, 50).map((c) => c[2]));
+}
+function heatNear(lat, lng, r) {
+  let n = 0;
+  for (const c of S.heat) if (Math.abs(c[0] - lat) < 4 && miles(lat, lng, c[0], c[1]) <= r) n += c[2];
+  return n;
+}
+$('heatBtn').onclick = () => {
+  const all = S.heatMode !== 'all';
+  S.heatMode = all ? 'all' : 'now';
+  $('heatBtn').classList.toggle('on', all);
+  $('heatBtn').setAttribute('aria-pressed', all);
+  $('heatBtn').textContent = all ? '🔥 Heat: all time' : '🔥 Heat: now';
+  const since = S.heatSince ? new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(S.heatSince) : '';
+  toast(all ? `Where the most has happened${since ? ' since ' + since : ''}. The brighter and taller, the more popular.` : 'Showing what is happening right now.');
+  if (all && S.view.altitude < 1.6) flyTo(S.view.lat, S.view.lng, 2.2);
+  draw(true);
+};
 async function loadFeed() {
   try {
     let j;
     if (DEMO) j = (await import('./demo.js')).demoFeed();
     else { const r = await fetch('/feed.json', { cache: 'no-store' }); j = await r.json(); }
     S.feedTs = j.ts || Date.now();
+    setHeat(j.heat);
     addItems(j.items, false);
     S.hydrated = true;
     // the newest things go first on the ticker, and a few ripple in so the world looks awake from the start
@@ -515,7 +606,8 @@ function renderPlace() {
   const list = placeItems();
   let people = 0;
   for (const [lat, lng, n] of S.stats.cells) if (miles(s.lat, s.lng, lat, lng) <= Math.max(s.radius, 40)) people += n;
-  $('pSub').textContent = [isNight(s.lat, s.lng) ? '🌙 Night' : '☀️ Day', `${nf.format(list.length)} happening`, people ? `${people} here now` : 'within ' + Math.round(s.radius) + ' mi'].join(' · ');
+  const hot = heatNear(s.lat, s.lng, Math.max(s.radius, 50));
+  $('pSub').textContent = [isNight(s.lat, s.lng) ? '🌙 Night' : '☀️ Day', `${nf.format(list.length)} happening`, people ? `${people} here now` : 'within ' + Math.round(s.radius) + ' mi', ...(hot ? [`🔥 ${nf.format(hot)} all time`] : [])].join(' · ');
   renderTiers();
   renderPlaceList(list);
 }
@@ -535,7 +627,7 @@ function renderTiers() {
 function itemCard(it) {
   const li = document.createElement('li'), b = document.createElement('button'), k = kindOf(it), d = distText(it);
   b.className = 'card';
-  const tag = it.src === 'drop' ? '<span class="tag drop">Drop</span>' : it.src === 'space' ? '<span class="tag space">Space</span>' : `<span class="tag">${esc(k.label)}</span>`;
+  const tag = it.src === 'drop' ? `<span class="tag drop">💧 ${esc(k.label)}</span>` : it.src === 'space' ? '<span class="tag space">Space</span>' : `<span class="tag">${esc(k.label)}</span>`;
   b.innerHTML = `<span class="k">${k.icon}</span><span style="min-width:0;flex:1"><span class="t">${esc(it.title)}</span><span class="m">${tag}<span>${esc(whenText(it))}</span>${it.place ? `<span>· ${esc(it.place)}</span>` : ''}${d != null && d < 3000 ? `<span>· ${nf.format(d)} mi</span>` : ''}${it.going ? `<span>· 🙋 ${it.going}</span>` : ''}${it.price ? `<span>· ${esc(it.price)}</span>` : ''}${it.src === 'drop' || it.src === 'space' ? '' : `<span>· via ${esc(SRC[it.src] || it.src)}</span>`}</span></span>`;
   b.onclick = () => openItem(it);
   li.append(b);
@@ -740,16 +832,28 @@ function whereLabel(at) {
   if (S.me && S.me.at) return '📍 Your area' + (S.me.city ? ` (${S.me.city})` : '');
   return 'Tap “Pick on globe”';
 }
+function dropKinds() {
+  chipRow($('dKinds'), DROP_KINDS, S.dropKind, (v) => { S.dropKind = v; S.dropAuto = false; $('dAuto').textContent = ''; });
+  const on = $('dKinds').querySelector('.chip.on');
+  if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest', inline: 'center' });
+}
 function openDrop(keepWhere) {
   if (!keepWhere) S.dropAt = null;
-  chipRow($('dKinds'), DROP_KINDS, S.dropKind, (v) => { S.dropKind = v; });
+  if (!$('dText').value.trim()) { S.dropAuto = true; S.dropKind = 'event'; $('dAuto').textContent = ''; if (!$('dLink').value) $('dMore').open = false; }
+  dropKinds();
   chipRow($('dWhen'), WHEN, S.dropWhen, (v) => { S.dropWhen = v; $('dPick').hidden = v !== 'pick'; });
   $('dPick').hidden = S.dropWhen !== 'pick';
   $('dWhere').textContent = whereLabel(S.dropAt);
   closeSheet('placeSheet');
   showSheet('dropSheet');
 }
-$('dText').oninput = () => { $('dCount').textContent = $('dText').value.length + '/140'; };
+$('dText').oninput = () => {
+  $('dCount').textContent = $('dText').value.length + '/140';
+  if (!S.dropAuto) return;
+  const k = guessKind($('dText').value);
+  if (k !== S.dropKind) { S.dropKind = k; dropKinds(); }
+  $('dAuto').textContent = $('dText').value.trim().length > 2 ? '· picked for you, tap to change' : '';
+};
 $('dropBtn').onclick = () => openDrop(false);
 $('dMove').onclick = () => { S.picking = 'drop'; closeSheet('dropSheet'); toast('Tap the globe where it’s happening'); };
 $('dGo').onclick = () => {
@@ -1355,7 +1459,7 @@ initGlobe();
 gate();
 loadFeed();
 connect();
-setInterval(() => { if (!DEMO && document.visibilityState === 'visible') fetch('/feed.json', { cache: 'no-store' }).then((r) => r.json()).then((j) => addItems(j.items, false)).catch(() => {}); }, 15 * M);
+setInterval(() => { if (!DEMO && document.visibilityState === 'visible') fetch('/feed.json', { cache: 'no-store' }).then((r) => r.json()).then((j) => { setHeat(j.heat); addItems(j.items, false); }).catch(() => {}); }, 15 * M);
 window.__ddBoot = 1; // tells the plain script in index.html that the app started
 if ($('bootHelp')) $('bootHelp').hidden = true;
 window.__dd = { S, onMsg, openPlace, openItem, openGroup, tapAt, draw, sunAt, get globe() { return globe; }, get sun() { return sunUniform; } }; // handy for tests and debugging
