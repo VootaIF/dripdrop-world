@@ -97,7 +97,8 @@ async def main():
 
         # newest artwork
         await page.click('#placeSheet [data-close="placeSheet"]')
-        await page.click('#artBtn')
+        check('the New art tab is put away for now: no button, no chip', not await page.is_visible('#artBtn') and not await page.is_visible('#filters [data-f="newart"]'))
+        await page.evaluate('document.querySelector("#artBtn").click()')  # the grid itself is kept for later
         await page.wait_for_timeout(400)
         check('New art is a picture grid, newest first', await page.locator('#artGrid .art-card img').count() == 7 and 'Mesa at Dusk' in await page.text_content('#artGrid .art-card'), await page.text_content('#artSub'))
         await page.screenshot(path=str(SHOTS / '01d_new_art.png'))
@@ -128,14 +129,15 @@ async def main():
         check('connected to the hub', st['live'], st)
         counts = await page.evaluate('(() => ({ all: document.querySelector("#cAll").textContent, drops: document.querySelector("#cDrops").textContent, art: document.querySelector("#cNewart").textContent, open: document.querySelector("#cOpenings").textContent }))()')
         check('category chips show counts', counts['all'] != '' and counts['drops'] != '' and counts['art'] != '' and counts['open'] != '', counts)
-        dock = await page.eval_on_selector_all('#dock button', 'els => els.map(e => e.textContent.trim())')
-        check('bottom bar is near me, new art, post, galleries, Canyon Rd', len(dock) == 5 and 'Near me' in dock[0] and 'New art' in dock[1] and 'Post' in dock[2] and 'Galleries' in dock[3] and 'Canyon' in dock[4], dock)
+        dock = await page.eval_on_selector_all('#dock button', 'els => els.filter(e => !e.hidden).map(e => e.textContent.trim())')
+        check('bottom bar is near me, post, galleries, Canyon Rd', len(dock) == 4 and 'Near me' in dock[0] and 'Post' in dock[1] and 'Galleries' in dock[2] and 'Canyon' in dock[3], dock)
+        check('the ticker is the whole world, not one gallery\'s list', await page.evaluate('window.__dd.S.tickQ.length > 10 && window.__dd.S.tickQ.every(id => window.__dd.S.items.get(id).kind !== "artwork")'))
         t1 = await page.text_content('#tickText')
         await page.wait_for_timeout(5000)
         t2 = await page.text_content('#tickText')
         check('ticker shows the latest and keeps moving', bool(t1) and t1 != t2 and 'Finding what' not in t2, (t1, t2))
         live = await page.text_content('#liveText')
-        check('top pill counts new art and people here', 'new art' in live and 'here' in live, live)
+        check('top pill counts what is on the map and people here', 'on the map' in live and 'here' in live, live)
         colors = await page.evaluate('(() => { const d = window.__dd, c = (k) => d.kindOf({ kind: k }).color; return { art: c("artwork"), opening: c("opening"), live: c("livepaint"), show: c("exhibition"), gallery: c("gallery") } })()')
         check('gold = new art, purple = opening, red = live painting, blue = exhibition, white = gallery', colors == {'art': '#ffd166', 'opening': '#c59bff', 'live': '#ff6b6b', 'show': '#6fb6ff', 'gallery': '#ffffff'}, colors)
 
@@ -253,11 +255,11 @@ async def main():
         await page.click('#dropSheet [data-close="dropSheet"]')
 
         chips = await page.evaluate('(() => [...document.querySelectorAll("#filters .chip")].filter(c => !c.hidden).map(c => c.dataset.f))()')
-        check('art sections show up', all(k in chips for k in ['newart', 'openings', 'shows', 'live', 'sculpture', 'places', 'people', 'drops', 'saved']), chips)
-        await page.click('#filters [data-f="newart"]')
+        check('art sections show up', all(k in chips for k in ['openings', 'shows', 'live', 'sculpture', 'places', 'people', 'drops', 'saved']), chips)
+        await page.click('#filters [data-f="openings"]')
         await page.wait_for_timeout(300)
         n_art = await page.evaluate('window.__dd.layersData.items.length')
-        check('New art shows only new art on the map', 7 <= n_art < 60, n_art)
+        check('a section chip shows only that section on the map, and New art is not among the chips', 0 < n_art < 100 and 'newart' not in chips, (n_art, chips))
         await page.click('#filters [data-f="all"]')
 
         # busiest: now, or all time

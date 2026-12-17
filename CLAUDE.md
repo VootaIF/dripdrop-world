@@ -37,10 +37,17 @@ keep explanations plain, make the change, test it, ship it.
   The address and the Worker keep the old name (`dripdrop-world`). Legal pages say "formerly DRIP DROP".
 - Art first: the page opens straight onto the map with no screen in the way. Near Santa Fe (or when we can't
   tell) it opens on Canyon Road (`CANYON` in `public/app.js`); elsewhere on the person's own area.
-- Bottom bar: Near me, New art, ＋ Post, Galleries, Canyon Rd. Chat, groups, Meet and creative spaces are in the
+- Bottom bar: Near me, ＋ Post, Galleries, Canyon Rd. Chat, groups, Meet and creative spaces are in the
   menu. Stranger matching (Meet) never goes back on the main screen.
 - 18+ is asked once, the first time someone posts, chats, joins a group or uses Meet (`needAdult` in
   `public/app.js`): one button, "I'm 18 or older · Continue", plus "Not now". No checkbox, no sign-up.
+- The New art tab is off for now (Jeffrey, Dec 16 2026): it is a worldwide app and must not look like it is about
+  one gallery. `NEW_ART_TAB = false` in `public/app.js` hides the bottom-bar button, the chip and the picture grid;
+  gallery artwork also stays out of the ticker and the first ripples. The pieces still show on the gallery's own
+  card and as dots. The version with the tab is kept on the branch `reference-new-art-v1` (commit 85f8761); see it at
+  `https://raw.githack.com/VootaIF/dripdrop-world/reference-new-art-v1/public/index.html`.
+- Next to design with Jeffrey (not built): new art and art districts chosen by where the person is, instead of a
+  fixed Canyon Road and a single gallery. Do not bring the New art tab back until that exists.
 - Anonymous. People's posts are text only. Pictures come only from a verified gallery's own site with the
   owner's permission: today only Acosta Strong Fine Art (`fetchers.acosta` in `src/sources.js`, the public
   WooCommerce listing, hourly), always with artist, price and a link back. Sold pieces are skipped.

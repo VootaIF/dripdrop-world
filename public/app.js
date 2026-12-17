@@ -95,6 +95,9 @@ const FILTERS = {
   saved: (it) => saved.has(it.id),
   spaces: (it) => it.src === 'space',
 };
+// The New art tab (bottom bar, chip and picture grid) is switched off for now (Jeffrey, Dec 16 2026): with one gallery's
+// artwork in it, a worldwide app looked like it was about that one gallery. The pieces still show on the gallery's own card.
+const NEW_ART_TAB = false;
 const CHIP_IDS = { all: 'cAll', newart: 'cNewart', openings: 'cOpenings', shows: 'cShows', live: 'cLive', sculpture: 'cSculpture', places: 'cPlaces', people: 'cPeople', drops: 'cDrops', saved: 'cSaved' };
 const WEIGHT = (it) => (it.src === 'drop' ? 5 : it.kind === 'artwork' ? 3 : it.src === 'space' ? 2 : it.kind === 'opening' || it.kind === 'livepaint' ? 2.5 : it.kind === 'exhibition' || it.kind === 'fair' ? 2 : 1);
 const hexRgb = (h) => { const n = parseInt(h.slice(1), 16); return `${(n >> 16) & 255},${(n >> 8) & 255},${n & 255}`; };
@@ -461,7 +464,7 @@ function addItems(list, live) {
     if (!old) itemsRev++; else if (old.lat !== it.lat || old.lng !== it.lng || old.kind !== it.kind || old.mag !== it.mag) itemsRev++;
     if (live && !old && S.hydrated) {
       S.recent.push({ id: it.id, at: now });
-      S.tickQ.unshift(it.id);
+      if (it.kind !== 'artwork') S.tickQ.unshift(it.id); // the ticker is for the whole world, not one gallery's list
     }
     if (S.item && S.item.id === it.id) { S.item = it; renderItem(); }
   }
@@ -483,8 +486,8 @@ function counts() {
   for (const k in CHIP_IDS) {
     const el = $(CHIP_IDS[k]);
     el.textContent = c[k] ? nf.format(c[k]) : '';
-    // a category with nothing in it right now stays out of the way (All and New art always show)
-    el.parentNode.hidden = !c[k] && k !== 'all' && k !== 'newart' && S.filter !== k;
+    // a category with nothing in it right now stays out of the way (All always shows)
+    el.parentNode.hidden = k === 'newart' ? !NEW_ART_TAB : !c[k] && k !== 'all' && S.filter !== k;
   }
   liveText();
 }
@@ -521,8 +524,9 @@ async function loadFeed() {
     S.hydrated = true;
     // the newest things go first on the ticker, and a few ripple in so the world looks awake from the start
     const newest = [...S.items.values()].sort((a, b) => (b.start || b.ts) - (a.start || a.ts)).filter((it) => it.src !== 'space' && (it.start || it.ts) <= Date.now() + 5 * M);
-    S.tickQ = newest.slice(0, 60).map((it) => it.id);
-    newest.slice(0, 6).forEach((it, i) => setTimeout(() => { S.recent.push({ id: it.id, at: Date.now() }); drawRings(); }, 600 + i * 450));
+    const world = newest.filter((it) => it.kind !== 'artwork'); // the ticker and the first ripples are for the whole world, not one gallery's list
+    S.tickQ = world.slice(0, 60).map((it) => it.id);
+    world.slice(0, 6).forEach((it, i) => setTimeout(() => { S.recent.push({ id: it.id, at: Date.now() }); drawRings(); }, 600 + i * 450));
     tick(true);
     deepLinkItem();
     if (!S.items.size && !DEMO) setTimeout(loadFeed, 5000); // the server had nothing yet: ask again shortly
@@ -1017,6 +1021,7 @@ function openArt() {
   showSheet('artSheet');
 }
 $('artBtn').onclick = openArt;
+$('artBtn').hidden = !NEW_ART_TAB;
 
 /* ---------------------------------------------------------- galleries */
 function openGallery(g) {
@@ -1132,7 +1137,7 @@ $('docBody').onclick = (e) => {
     meet: () => needAdult(() => { hidePanel('docs'); $('meetBtn').click(); }), spaces: () => { hidePanel('docs'); openSpaces(); } };
   if (go[m]) go[m]();
 };
-$('livePill').onclick = openArt;
+$('livePill').onclick = () => (NEW_ART_TAB ? openArt() : $('galBtn').click());
 function openContact(about) {
   S.contactAbout = about || '';
   chipRow($('cKinds'), [['feedback', '💡 Feedback'], ['problem', '🐞 Problem'], ['legal', '⚖️ Takedown / legal'], ['business', '💼 Business']], S.contactKind, (v) => { S.contactKind = v; });
@@ -1160,7 +1165,7 @@ $('filters').onclick = (e) => {
 function liveText() {
   const n = S.stats.people || 0;
   $('liveDot').className = 'dot' + (S.live ? ' live' : ' off');
-  $('liveText').textContent = S.live ? `${nf.format(newestArt().length)} new art · ${nf.format(n)} here` : S.banned ? 'Away' : S.retry > 4 ? 'No connection' : S.retry > 2 ? 'Reconnecting…' : 'Connecting…';
+  $('liveText').textContent = S.live ? `${nf.format(S.items.size)} on the map · ${nf.format(n)} here` : S.banned ? 'Away' : S.retry > 4 ? 'No connection' : S.retry > 2 ? 'Reconnecting…' : 'Connecting…';
 }
 function send(o, quiet) {
   if (S.ws && S.ws.readyState === 1) { S.ws.send(JSON.stringify(o)); return true; }
