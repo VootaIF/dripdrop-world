@@ -50,6 +50,11 @@ keep explanations plain, make the change, test it, ship it.
   highlighted and a priority, without taking the app over. Today that means: a gold "Canyon Road · Santa Fe" label
   always on the globe (`draw()`), the Canyon Rd button, and one New Mexico search in every four minutes
   (`NM_QUERIES` in `src/sources.js`). The ticker, the chips and the first screen for people elsewhere stay worldwide.
+- Who it is for (Jeffrey, Dec 16 2026): collectors and art enthusiasts seeing where the hot art events are right now,
+  in every major art market. `ART_MARKETS` in `public/places.js` lists them (the big U.S. markets, every Art Basel
+  host, the main art capitals). They are always hot zones on the heat map and always named on the globe, even on
+  a quiet day, and one of them is searched every minute (`bskyPlan`). Santa Fe is one of them and keeps the gold
+  label: the app should bring attention to Santa Fe and Canyon Road, but it is not an app about only them.
 - Next to design with Jeffrey (not built): new art and art districts chosen by where the person is, instead of a
   fixed Canyon Road and a single gallery. Do not bring the New art tab back until that exists.
 - Anonymous. People's posts are text only. Pictures come only from a verified gallery's own site with the

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as S from '../src/sources.js';
-import { geoparse, byId } from '../public/places.js';
+import { geoparse, byId, ART_MARKETS } from '../public/places.js';
 
 const NOW = 1797130000000;
 const fx = (f) => readFileSync(new URL('./fixtures/' + f, import.meta.url), 'utf8');
@@ -101,6 +101,11 @@ test('search plan rotates art phrases and cities', () => {
   assert.equal(a.length, 3);
   assert.notEqual(a[0].q, b[0].q);
   assert.ok(a[0].hint && a[1].hint && !a[2].hint, 'two cities with hints, then one art phrase');
+  for (const id of ART_MARKETS) assert.ok(byId.has(id));
+  for (const id of ['new-york', 'los-angeles', 'san-francisco', 'chicago', 'miami', 'santa-fe', 'basel', 'hong-kong', 'paris', 'doha']) assert.ok(ART_MARKETS.includes(id), 'a major art market is missing: ' + id);
+  const first = new Set();
+  for (let m = 0; m < ART_MARKETS.length; m++) first.add(S.bskyPlan(m)[0].hint);
+  assert.equal(first.size, ART_MARKETS.length, 'every major art market is searched about every half hour');
   assert.ok(a[0].q.startsWith(byId.get(a[0].hint).n + ' ') && S.ART_QUERIES.includes(a[2].q));
   assert.deepEqual(Object.keys(S.SCHEDULE).sort(), ['acosta', 'mastodon'], 'earthquakes, storms and launches are no longer scheduled');
   const nm = new Set();

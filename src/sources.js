@@ -7,7 +7,7 @@
 // Nature:  USGS earthquakes, NASA EONET wildfires/storms/volcanoes, GDACS disaster alerts
 // Sky:     the International Space Station's orbit (CelesTrak)
 // Optional with a free key (set in /admin): Ticketmaster, SeatGeek
-import { geoparse, byId, nearest } from '../public/places.js';
+import { geoparse, byId, nearest, ART_MARKETS } from '../public/places.js';
 import { badContent } from '../public/moderation.js';
 
 const H = 36e5, M = 6e4, D = 864e5;
@@ -74,11 +74,11 @@ const kindOf = (t) => (/concert|gig|live music|\bdj\b|band|set tonight|open mic|
 
 /* --------------------------------------------------------------- art */
 // ART DROP shows the art world only: a public post has to be about art to get on the map.
-export const ART = /\b(art (show|opening|fair|walk|week|market|exhibit\w*|gallery|museum|studio|auction|festival)|gallery|galleries|exhibit(ion|ions|s)?|museum|vernissage|biennale?|artists?' reception|opening reception|open studios?|sculpture|sculptor|paintings?|painter|plein air|live painting|mural|printmaking|ceramics|pottery show|watercolou?rs?|oil on canvas|fine art|street art|art auction|installation art|artist talk|solo show|group show|new work)\b/i;
+export const ART = /\b(art (show|opening|fair|walk|week|market|exhibit\w*|gallery|museum|studio|auction|festival)|art basel|frieze (london|new york|los angeles|seoul|masters|week|art)|tefaf|armory show|biennial|gallery|galleries|exhibit(ion|ions|s)?|museum|vernissage|biennale?|artists?' reception|opening reception|open studios?|sculpture|sculptor|paintings?|painter|plein air|live painting|mural|printmaking|ceramics|pottery show|watercolou?rs?|oil on canvas|fine art|street art|art auction|installation art|artist talk|solo show|group show|new work)\b/i;
 export const artKind = (t) => (/(gallery|art|exhibition|exhibit|grand|show) opening|opening (night|reception|tonight|today)|reception|vernissage|first friday|art walk|opens (tonight|today|friday|saturday)/i.test(t) ? 'opening'
   : /live painting|painting live|plein air|demo(nstration)?\b|open studios?|artist at work/i.test(t) ? 'livepaint'
     : /sculpt|bronze|ceramic|pottery|installation/i.test(t) ? 'sculpture'
-      : /auction|art fair|biennale?|art market|art week/i.test(t) ? 'fair'
+      : /auction|art fair|biennale?|biennial|art market|art week|art basel|frieze|tefaf|armory show/i.test(t) ? 'fair'
         : /artist talk|lecture|panel|in conversation|book signing/i.test(t) ? 'talk'
           : /exhibit|museum|on view|solo show|group show|retrospective/i.test(t) ? 'exhibition'
             : /new (work|painting|piece|print)|just finished|available now|for sale|oil on|acrylic on|watercolou?r/i.test(t) ? 'newart' : 'art');
@@ -334,7 +334,7 @@ export const CITY_ROTATION = ['new-york', 'los-angeles', 'chicago', 'london', 't
   'tokyo', 'osaka', 'seoul', 'taipei', 'hong-kong', 'manila', 'jakarta', 'bangkok', 'sydney', 'melbourne', 'brisbane', 'auckland', 'wellington',
   'sao-paulo', 'rio-de-janeiro', 'buenos-aires', 'santiago', 'bogota', 'lima', 'lagos', 'nairobi', 'johannesburg', 'cape-town', 'cairo',
   'salt-lake-city', 'kansas-city', 'st-louis', 'cleveland', 'columbus', 'tampa', 'orlando', 'charlotte', 'raleigh', 'richmond', 'sacramento'];
-export const MASTO_TAGS = ['art', 'exhibition', 'gallery', 'contemporaryart', 'painting', 'sculpture', 'museum', 'artopening', 'streetart', 'artfair'];
+export const MASTO_TAGS = ['art', 'exhibition', 'gallery', 'contemporaryart', 'painting', 'sculpture', 'museum', 'artopening', 'streetart', 'artfair', 'artbasel', 'artweek'];
 export const MASTO_CITY_TAGS = ['nyc', 'london', 'berlin', 'paris', 'tokyo', 'toronto', 'sanfrancisco', 'seattle', 'portland', 'chicago', 'losangeles',
   'amsterdam', 'vienna', 'hamburg', 'munich', 'melbourne', 'sydney', 'montreal', 'vancouver', 'dublin', 'glasgow', 'manchester', 'brooklyn',
   'philadelphia', 'boston', 'austin', 'denver', 'minneapolis', 'barcelona', 'madrid', 'lisbon', 'rome', 'milan', 'copenhagen', 'stockholm', 'oslo',
@@ -342,14 +342,15 @@ export const MASTO_CITY_TAGS = ['nyc', 'london', 'berlin', 'paris', 'tokyo', 'to
 
 export const ART_CITY_WORDS = ['gallery', 'art', 'exhibition', 'museum', 'art opening'];
 export const ART_QUERIES = ['gallery opening', 'art exhibition', 'opening reception', 'new painting', 'art fair', 'museum exhibition', 'sculpture',
-  'live painting', 'open studio', 'art walk', 'solo show', 'group show', 'plein air', 'artist talk', 'art auction', 'mural', 'now on view', 'first friday art'];
+  'live painting', 'open studio', 'art walk', 'solo show', 'group show', 'plein air', 'artist talk', 'art auction', 'mural', 'now on view', 'first friday art', 'Art Basel', 'Frieze art fair', 'art week', 'biennale', 'gallery weekend'];
 // New Mexico is home, so it is looked at more often than anywhere else (Jeffrey, Dec 16 2026): one search in every four minutes.
 export const NM_QUERIES = [['Canyon Road gallery', 'santa-fe'], ['Santa Fe art', 'santa-fe'], ['Taos art', 'taos'], ['Santa Fe gallery opening', 'santa-fe'], ['Albuquerque art', 'albuquerque'], ['Santa Fe exhibition', 'santa-fe']];
 /** The searches for this minute: two cities paired with an art word, and one art phrase anywhere (every fourth minute, a New Mexico search instead). */
 export function bskyPlan(minute) {
   const out = [];
   for (const k of [0, 1]) {
-    const city = byId.get(CITY_ROTATION[(minute * 2 + k) % CITY_ROTATION.length]);
+    // first a major art market (each comes round about every half hour), then the next city of the whole list
+    const city = byId.get(k ? CITY_ROTATION[minute % CITY_ROTATION.length] : ART_MARKETS[minute % ART_MARKETS.length]);
     if (city) out.push({ q: city.n + ' ' + ART_CITY_WORDS[(minute + k) % ART_CITY_WORDS.length], hint: city.id, limit: 60 });
   }
   if (minute % 4 === 2) { const [q, hint] = NM_QUERIES[Math.floor(minute / 4) % NM_QUERIES.length]; out.push({ q, hint, limit: 50 }); }

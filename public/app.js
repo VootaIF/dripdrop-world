@@ -2,7 +2,7 @@
 // and 3D buildings, with galleries, new artwork, openings and posts on it. Starts on Canyon Road in Santa Fe.
 // Talks to the server over one WebSocket (/live) and loads what is on the map from /feed.json.
 // Add ?demo to the address to run on sample data with no server.
-import { byId, nearest, miles, roomsAt, legacyRoom, eventRoom, CONTINENTS, flag } from './places.js';
+import { byId, nearest, miles, roomsAt, legacyRoom, eventRoom, CONTINENTS, flag, ART_MARKETS } from './places.js';
 import { checkText, okLink } from './moderation.js';
 
 const H = 36e5, M = 6e4, D = 864e5;
@@ -350,14 +350,18 @@ function draw(force) {
         for (const c of cells.values()) { c[0] /= c[2]; c[1] /= c[2]; }
       }
       layersData.heat = [...cells.values()].map(([lat, lng, w]) => pt(lat, lng, { t: heat01(w), s: 0.7 + heat01(w) * (S.heatMode === 'all' ? 1.3 : 0.9) }));
+      // the major art markets are always hot zones, whatever is posted this minute
+      for (const id of ART_MARKETS) { const p = byId.get(id); layersData.heat.push(pt(p.lat, p.lng, { t: 0.78, s: 1.25, market: true })); }
       set('dd-heat', layersData.heat);
     }
     // Home is always named on the globe, in gold: Canyon Road in Santa Fe, whether or not anything is posted there right now.
     const hot = hotPlaces(vis || visible()), home = byId.get('santa-fe');
     const kept = home ? [{ ...(hot.find((h) => h.p.id === 'santa-fe') || { p: home, n: 0 }), feat: true }] : [];
-    for (const h of hot) {
+    // then the major art markets, always named even on a quiet day, then wherever else is busy
+    const markets = ART_MARKETS.map((id) => hot.find((h) => h.p.id === id) || { p: byId.get(id), n: 0, w: 0 }).sort((a, b) => b.w - a.w);
+    for (const h of [...markets, ...hot.filter((h) => !ART_MARKETS.includes(h.p.id))]) {
       if (h.p.id === 'santa-fe') continue;
-      if (kept.length >= 14) break;
+      if (kept.length >= 26) break;
       if (kept.some((k) => miles(k.p.lat, k.p.lng, h.p.lat, h.p.lng) < 180)) continue; // no labels on top of each other
       kept.push(h);
     }
@@ -366,7 +370,7 @@ function draw(force) {
       shown.lbl = lblSig;
       layersData.labels = kept.map((h) => (h.feat
         ? pt(CANYON.lat, CANYON.lng, { text: `Canyon Road · Santa Fe${h.n ? ' · ' + h.n : ''}`, size: 15, feat: true })
-        : pt(h.p.lat, h.p.lng, { text: `${h.p.n} · ${h.n}`, size: Math.round(clamp(11 + Math.log2(h.n + 1) * 1.6, 11, 17)), feat: false })));
+        : pt(h.p.lat, h.p.lng, { text: h.n ? `${h.p.n} · ${h.n}` : h.p.n, size: Math.round(clamp(11 + Math.log2(h.n + 1) * 1.6, ART_MARKETS.includes(h.p.id) ? 13 : 11, 17)), feat: false })));
       set('dd-labels', layersData.labels);
     }
     drawRings();
