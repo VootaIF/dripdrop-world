@@ -8,7 +8,7 @@ import { checkText, okLink } from './moderation.js';
 const H = 36e5, M = 6e4, D = 864e5;
 const MAP_STYLE = 'https://tiles.openfreemap.org/styles/dark';
 // The flagship: Canyon Road, Santa Fe. HOME is the founding gallery at the start of the road.
-const CANYON = { lat: 35.6817, lng: -105.9262, zoom: 15.3, name: 'Canyon Road', radius: 0.6 };
+const CANYON = { lat: 35.6810, lng: -105.9256, zoom: 15.3, name: 'Canyon Road', radius: 0.6 }; // the middle of the gallery stretch, read from the map
 const SANTA_FE = { lat: 35.687, lng: -105.938 };
 const params = new URLSearchParams(location.search);
 const DEMO = params.has('demo') || /githack\.com$/.test(location.hostname);
@@ -186,8 +186,10 @@ function initGlobe() {
     const el = $('globe');
     map = new ML.Map({ container: el, style: MAP_STYLE, center: [S.view.lng, S.view.lat], zoom: zoomOf(S.view.altitude), minZoom: 0.8, maxZoom: 19, maxPitch: 70,
       attributionControl: { compact: true }, fadeDuration: 150 });
-    map.on('style.load', styleMap);
-    map.on('load', () => { mapReady = true; el.classList.add('ready'); addLayers(); onMove(); draw(true); });
+    // Our dots go on as soon as the map's look has arrived; they don't wait for every street to load.
+    map.on('style.load', () => { styleMap(); if (mapReady) return; mapReady = true; el.classList.add('ready'); addLayers(); onMove(); draw(true); });
+    map.on('styleimagemissing', (e) => { try { if (!map.hasImage(e.id)) map.addImage(e.id, { width: 1, height: 1, data: new Uint8Array(4) }); } catch { /* a missing texture is fine */ } });
+    setTimeout(() => { if (!mapReady) { console.warn('Map did not load, showing a list instead'); fallbackList(); } }, 15000);
     map.on('move', onMove);
     map.on('moveend', () => { onMove(); draw(); });
     map.on('idle', refreshGalleries);
@@ -221,9 +223,14 @@ function styleMap() {
     else if (l.type === 'fill' && /residential/.test(l.id)) paint(l.id, 'fill-color', '#0d1e2d');
     else if (l.type === 'fill' && /glacier|ice/.test(l.id)) paint(l.id, 'fill-color', '#1b3346');
   }
+  try { map.setLight({ anchor: 'viewport', color: '#d5ecff', intensity: 0.5, position: [1.4, 210, 40] }); } catch { /* flat shading is fine */ }
   try { map.setSky({ 'sky-color': '#06121d', 'horizon-color': '#1a4a70', 'fog-color': '#06121d', 'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 0.9, 5, 0.6, 8, 0] }); } catch { /* no glow on old libraries */ }
 }
-const GAL_FILTER = ['in', ['get', 'class'], ['literal', ['art_gallery', 'museum']]];
+// galleries and museums that have a name. The map's art_gallery class also holds single public artworks (statues, murals): those stay off.
+const GAL_FILTER = ['all', ['has', 'name'], ['any', ['==', ['get', 'class'], 'museum'], ['all', ['==', ['get', 'class'], 'art_gallery'], ['!=', ['get', 'subclass'], 'artwork']]]];
+// some places carry two names joined by a semicolon: show the first
+const GAL_NAME = ['case', ['>=', ['index-of', ';', ['get', 'name']], 0], ['slice', ['get', 'name'], 0, ['index-of', ';', ['get', 'name']]], ['get', 'name']];
+const HOME_GALLERY = /^acosta( strong)?( fine art)?$/i;
 /** Our layers: 3D buildings, galleries and museums read from the map's own data, the heat glow, and a dot for each thing. */
 function addLayers() {
   let style = { sources: {}, layers: [] };
@@ -235,13 +242,13 @@ function addLayers() {
   const byZoom = (a, b, c) => ['interpolate', ['linear'], ['zoom'], 1, ['*', a, ['get', 'r']], 6, ['*', b, ['get', 'r']], 15, ['*', c, ['get', 'r']]];
   if (src) {
     add({ id: 'dd-buildings', type: 'fill-extrusion', source: src, 'source-layer': 'building', minzoom: 14,
-      paint: { 'fill-extrusion-color': '#1d3a52', 'fill-extrusion-opacity': 0.82, 'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
+      paint: { 'fill-extrusion-color': ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 5], 0, '#1c3850', 30, '#28516f', 150, '#3a6d93'], 'fill-extrusion-opacity': 0.9, 'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
         'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 14, 0, 15.5, ['coalesce', ['get', 'render_height'], 5]] } }, firstLabel);
     add({ id: 'dd-gal', type: 'circle', source: src, 'source-layer': 'poi', minzoom: 12, filter: GAL_FILTER,
-      paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 2.5, 16, 6.5], 'circle-color': ['match', ['get', 'class'], 'museum', '#9fd4ff', '#ffffff'],
-        'circle-stroke-color': '#ffd166', 'circle-stroke-width': 1.6 } });
+      paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 1.8, 15, 4, 17, 6], 'circle-color': ['match', ['get', 'class'], 'museum', '#9fd4ff', '#ffffff'],
+        'circle-stroke-color': 'rgba(255, 209, 102, 0.85)', 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 12, 0.6, 15, 1.2] } });
     add({ id: 'dd-gal-name', type: 'symbol', source: src, 'source-layer': 'poi', minzoom: 14.5, filter: GAL_FILTER,
-      layout: { 'text-field': ['get', 'name'], 'text-font': font, 'text-size': 12, 'text-offset': [0, 0.9], 'text-anchor': 'top', 'text-max-width': 9, 'text-optional': true },
+      layout: { 'text-field': GAL_NAME, 'text-font': font, 'text-size': 12, 'text-offset': [0, 0.8], 'text-anchor': 'top', 'text-max-width': 9, 'text-optional': true, 'text-padding': 4 },
       paint: { 'text-color': '#ffe9b8', 'text-halo-color': '#07121c', 'text-halo-width': 1.4 } });
   }
   try {
@@ -386,7 +393,7 @@ function drawRings() {
     if (ripples.has(k)) continue;
     const el = document.createElement('div');
     el.className = 'rip ' + cls; el.style.setProperty('--c', color);
-    try { ripples.set(k, new ML.Marker({ element: el }).setLngLat([lng, lat]).addTo(map)); } catch { /* the dot is still there */ }
+    try { ripples.set(k, new ML.Marker({ element: el, opacityWhenCovered: '0' }).setLngLat([lng, lat]).addTo(map)); } catch { /* the dot is still there */ }
   }
 }
 setInterval(() => { if (S.taps.length || S.recent.length) drawRings(); }, 1000);
@@ -394,7 +401,8 @@ setInterval(() => { if (S.taps.length || S.recent.length) drawRings(); }, 1000);
 /* ------------------------------------------ galleries, read from the map */
 // Galleries and museums come from the map's own data (OpenStreetMap), so they are there for every city in the world
 // once you zoom in. Nothing is stored on our side.
-const galOf = (f) => ({ name: (f.properties && f.properties.name) || 'Gallery', cls: f.properties && f.properties.class, lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0] });
+const galName = (n) => { const s = String(n || 'Gallery').split(';')[0].trim(); return HOME_GALLERY.test(s) ? 'Acosta Strong Fine Art' : s; };
+const galOf = (f) => ({ name: galName(f.properties && f.properties.name), cls: f.properties && f.properties.class, lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0] });
 function galleriesInView() {
   if (!map || !mapReady || map.getZoom() < 12.3 || !map.getLayer('dd-gal')) return [];
   let feats = [];
@@ -411,7 +419,7 @@ function galleriesInView() {
 function refreshGalleries() {
   S.gal = galleriesInView();
   // The gallery's artwork is pinned where the map says the gallery is.
-  const home = S.gal.find((g) => /acosta\s*strong/i.test(g.name));
+  const home = S.gal.find((g) => g.name === 'Acosta Strong Fine Art');
   if (home && !(S.homeAt && S.homeAt.lat === home.lat && S.homeAt.lng === home.lng)) {
     S.homeAt = { lat: home.lat, lng: home.lng };
     for (const it of S.items.values()) if (it.src === 'acosta') { it.lat = home.lat; it.lng = home.lng; }

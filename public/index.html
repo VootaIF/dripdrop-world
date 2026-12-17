@@ -54,6 +54,18 @@
   #globe.ready { opacity: 1; }
   /* Behind the globe: plain deep blue, nothing moving. */
   .sea { position: fixed; top: 0; right: 0; bottom: 0; left: 0; pointer-events: none; background: radial-gradient(80% 60% at 50% 45%, #0b2740 0%, #061624 60%, #030b14 100%); }
+  /* Cards and pills: dark navy, see-through just enough to feel light. Small always-visible pieces get no live blur
+     (a live blur is redone on every frame the map moves); only the big cards keep it, and html.lite turns that off too. */
+  .glass {
+    background: var(--glass), rgba(8, 34, 56, 0.72); border: 1px solid var(--line);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 12px 34px rgba(0, 0, 0, 0.4);
+  }
+  .panel .glass { background: var(--glass); }
+  .sheet.glass, .ocard.glass { background: linear-gradient(180deg, rgba(13, 44, 70, 0.96), rgba(5, 22, 38, 0.98)); }
+  .toast.glass, .banner.glass { background: var(--glass), rgba(8, 40, 66, 0.92); }
+  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    html:not(.lite) .sheet.glass, html:not(.lite) .ocard.glass { background: linear-gradient(180deg, rgba(13, 44, 70, 0.84), rgba(5, 22, 38, 0.93)); backdrop-filter: blur(16px) saturate(140%); -webkit-backdrop-filter: blur(16px) saturate(140%); }
+  }
   /* the map library's own corner pieces: keep the credit, tuck it above the bottom bar */
   .maplibregl-ctrl-bottom-right, .maplibregl-ctrl-bottom-left { bottom: calc(var(--bot) + 96px); z-index: 1; }
   .maplibregl-ctrl-attrib.maplibregl-compact { background: rgba(6, 22, 36, 0.8); color: var(--muted); }

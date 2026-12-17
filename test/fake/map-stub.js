@@ -2,7 +2,7 @@
 // and draws the dots on a flat canvas so screenshots show something. The real map is checked in a real browser.
 (function () {
   // sample galleries "in the tiles" around Canyon Road, as the map's own data would have them
-  const GALS = [['Sample Gallery', 'art_gallery', 35.6836, -105.9309], ['Second Sample Gallery', 'art_gallery', 35.6829, -105.929], ['Third Sample Gallery', 'art_gallery', 35.6821, -105.9266],
+  const GALS = [['Sample Gallery', 'art_gallery', 35.68354, -105.93388], ['Second Sample Gallery', 'art_gallery', 35.6829, -105.929], ['Third Sample Gallery', 'art_gallery', 35.6821, -105.9266],
     ['Sample Museum of Art', 'museum', 35.6812, -105.924], ['Fifth Sample Gallery', 'art_gallery', 35.6808, -105.9222], ['Sixth Sample Gallery', 'art_gallery', 35.6801, -105.9205]];
   const BASE = [{ id: 'background', type: 'background' }, { id: 'water', type: 'fill', 'source-layer': 'water' }, { id: 'highway_minor', type: 'line', 'source-layer': 'transportation' },
     { id: 'place_city', type: 'symbol', 'source-layer': 'place', layout: { 'text-font': ['Noto Sans Regular'] } }];

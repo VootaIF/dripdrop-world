@@ -25,7 +25,7 @@ const ART = [['Sample: Mesa at Dusk', 'A. Sample', '$1,800', '12 x 12, oil on ca
   ['Sample: Red Truck, Old Road', 'D. Demo', '$1,250', '11 x 14, acrylic'], ['Sample: Evening Horses', 'B. Example', '$3,600', '24 x 36, oil on linen'],
   ['Sample: Bronze Raven', 'E. Tester', '$4,100', 'Bronze, edition of 12']];
 const swatch = (i) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80"><rect width="80" height="80" fill="hsl(${(i * 47) % 360} 45% 38%)"/><circle cx="${20 + (i * 13) % 40}" cy="30" r="14" fill="hsl(${(i * 47 + 40) % 360} 70% 70%)"/><rect y="52" width="80" height="28" fill="hsl(${(i * 47 + 200) % 360} 35% 24%)"/></svg>`);
-export const DEMO_HOME = { lat: 35.6836, lng: -105.9309 };
+export const DEMO_HOME = { lat: 35.68354, lng: -105.93388 };
 
 export function demoFeed() {
   const now = Date.now(), items = [];

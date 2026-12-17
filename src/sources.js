@@ -86,7 +86,8 @@ export const artKind = (t) => (/(gallery|art|exhibition|exhibit|grand|show) open
 /* ---------------------------------------------- Acosta Strong Fine Art */
 // New artwork straight from the gallery's own website (WooCommerce Store API, public, no key). Shown with the gallery's
 // permission (Jeffrey, Dec 16 2026). The spot is 200 Canyon Road; the page snaps it to the gallery's pin on the map.
-export const ACOSTA_AT = { lat: 35.6836, lng: -105.9309, name: 'Acosta Strong Fine Art', addr: '200 Canyon Road, Santa Fe' };
+// where OpenStreetMap puts the gallery (its dot on the map), so the artwork sits on it
+export const ACOSTA_AT = { lat: 35.68354, lng: -105.93388, name: 'Acosta Strong Fine Art', addr: '200 Canyon Road, Santa Fe' };
 const nice = (t) => (t === t.toUpperCase() ? t.toLowerCase().replace(/(^|[\s\-(“"'/])([a-zà-ÿ])/g, (m, a, b) => a + b.toUpperCase()).replace(/\b(Of|The|In|On|At|And|For|To|A|An|De|Del|La|El|Y)\b/g, (w, _1, i) => (i ? w.toLowerCase() : w)) : t);
 export function normAcosta(list, now) {
   const exp = Math.ceil((now + 26 * H) / (6 * H)) * 6 * H; // steady for hours at a time, so unchanged pieces are not re-sent every run
