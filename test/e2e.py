@@ -86,7 +86,7 @@ async def main():
         await page.wait_for_timeout(300)
         await page.click('#galBtn')
         await page.wait_for_timeout(500)
-        gl = await page.evaluate('(() => ({ open: document.querySelector("#galSheet").classList.contains("show"), names: [...document.querySelectorAll("#galList .card .t")].map(e => e.textContent), walk: document.querySelector("#galWalk").href, first: document.querySelector("#galList .card").textContent }))()')
+        gl = await page.evaluate('(() => ({ open: document.querySelector("#galSheet").classList.contains("show"), names: [...document.querySelectorAll("#galList .card .t")].map(e => e.textContent), walk: document.querySelector("#galWalk").href, first: [...document.querySelectorAll("#galList .card")].find(c => c.querySelector(".t").textContent === "Sample Gallery").textContent }))()')
         check('Galleries lists the galleries and museums in view', gl['open'] and len(gl['names']) == 6 and 'Sample Museum of Art' in gl['names'], gl['names'])
         check('the art walk is a five-stop walking route', 'travelmode=walking' in gl['walk'] and gl['walk'].count('%7C') == 2 and 'origin=' in gl['walk'], gl['walk'])
         check('a gallery with something on the map says so', 'on the map' in gl['first'], gl['first'])
