@@ -103,6 +103,9 @@ test('search plan rotates art phrases and cities', () => {
   assert.ok(a[0].hint && a[1].hint && !a[2].hint, 'two cities with hints, then one art phrase');
   assert.ok(a[0].q.startsWith(byId.get(a[0].hint).n + ' ') && S.ART_QUERIES.includes(a[2].q));
   assert.deepEqual(Object.keys(S.SCHEDULE).sort(), ['acosta', 'mastodon'], 'earthquakes, storms and launches are no longer scheduled');
+  const nm = new Set();
+  for (let m = 0; m < 48; m++) { const p = S.bskyPlan(m)[2]; if (m % 4 === 2) { assert.ok(byId.has(p.hint), 'a New Mexico search names its city'); nm.add(p.q); } else assert.ok(S.ART_QUERIES.includes(p.q)); }
+  assert.equal(nm.size, S.NM_QUERIES.length, 'New Mexico gets one search in four, and every one of them comes up');
   const seen = new Set();
   for (let m = 0; m < 400; m++) { seen.add(S.bskyPlan(m)[0].hint); seen.add(S.bskyPlan(m)[1].hint); }
   assert.ok(seen.size >= 90, 'every city comes up');

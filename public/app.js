@@ -268,8 +268,8 @@ function addLayers() {
     paint: { 'circle-radius': byZoom(0.55, 1, 1.7), 'circle-color': ['case', ['get', 'sel'], '#ffffff', ['get', 'c']],
       'circle-stroke-color': 'rgba(255,255,255,0.9)', 'circle-stroke-width': ['case', ['get', 'big'], 1.4, 0.4] } });
   add({ id: 'dd-labels', type: 'symbol', source: 'dd-labels', maxzoom: 9,
-    layout: { 'text-field': ['get', 'text'], 'text-font': font, 'text-size': ['get', 'size'], 'text-offset': [0, 0.8], 'text-anchor': 'top', 'text-optional': true },
-    paint: { 'text-color': '#ffe9b8', 'text-halo-color': '#07121c', 'text-halo-width': 1.4 } });
+    layout: { 'text-field': ['get', 'text'], 'text-font': font, 'text-size': ['get', 'size'], 'text-offset': [0, 0.8], 'text-anchor': 'top', 'text-optional': true, 'symbol-sort-key': ['case', ['get', 'feat'], 0, 1] },
+    paint: { 'text-color': ['case', ['get', 'feat'], '#ffd166', '#ffe9b8'], 'text-halo-color': '#07121c', 'text-halo-width': ['case', ['get', 'feat'], 1.8, 1.4] } });
 }
 function dotOf(it) {
   const r = it.kind === 'artwork' ? 6.5 : it.src === 'drop' ? 6 : it.src === 'space' ? 5 : it.src === 'bluesky' || it.src === 'mastodon' ? 3.6 : 4.5;
@@ -352,16 +352,21 @@ function draw(force) {
       layersData.heat = [...cells.values()].map(([lat, lng, w]) => pt(lat, lng, { t: heat01(w), s: 0.7 + heat01(w) * (S.heatMode === 'all' ? 1.3 : 0.9) }));
       set('dd-heat', layersData.heat);
     }
-    const kept = [];
-    for (const h of hotPlaces(vis || visible())) {
+    // Home is always named on the globe, in gold: Canyon Road in Santa Fe, whether or not anything is posted there right now.
+    const hot = hotPlaces(vis || visible()), home = byId.get('santa-fe');
+    const kept = home ? [{ ...(hot.find((h) => h.p.id === 'santa-fe') || { p: home, n: 0 }), feat: true }] : [];
+    for (const h of hot) {
+      if (h.p.id === 'santa-fe') continue;
       if (kept.length >= 14) break;
       if (kept.some((k) => miles(k.p.lat, k.p.lng, h.p.lat, h.p.lng) < 180)) continue; // no labels on top of each other
       kept.push(h);
     }
-    const lblSig = kept.map((h) => h.p.id + ':' + h.n).join('|');
+    const lblSig = kept.map((h) => h.p.id + ':' + h.n + (h.feat ? '*' : '')).join('|');
     if (lblSig !== shown.lbl) {
       shown.lbl = lblSig;
-      layersData.labels = kept.map((h) => pt(h.p.lat, h.p.lng, { text: `${h.p.n} · ${h.n}`, size: Math.round(clamp(11 + Math.log2(h.n + 1) * 1.6, 11, 17)) }));
+      layersData.labels = kept.map((h) => (h.feat
+        ? pt(CANYON.lat, CANYON.lng, { text: `✦ Canyon Road · Santa Fe${h.n ? ' · ' + h.n : ''}`, size: 15, feat: true })
+        : pt(h.p.lat, h.p.lng, { text: `${h.p.n} · ${h.n}`, size: Math.round(clamp(11 + Math.log2(h.n + 1) * 1.6, 11, 17)), feat: false })));
       set('dd-labels', layersData.labels);
     }
     drawRings();

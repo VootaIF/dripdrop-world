@@ -46,6 +46,10 @@ keep explanations plain, make the change, test it, ship it.
   gallery artwork also stays out of the ticker and the first ripples. The pieces still show on the gallery's own
   card and as dots. The version with the tab is kept on the branch `reference-new-art-v1` (commit 85f8761); see it at
   `https://raw.githack.com/VootaIF/dripdrop-world/reference-new-art-v1/public/index.html`.
+- Balance (Jeffrey, Dec 16 2026): art events around the globe are the main idea; Canyon Road and New Mexico art are
+  highlighted and a priority, without taking the app over. Today that means: a gold "✦ Canyon Road · Santa Fe" label
+  always on the globe (`draw()`), the Canyon Rd button, and one New Mexico search in every four minutes
+  (`NM_QUERIES` in `src/sources.js`). The ticker, the chips and the first screen for people elsewhere stay worldwide.
 - Next to design with Jeffrey (not built): new art and art districts chosen by where the person is, instead of a
   fixed Canyon Road and a single gallery. Do not bring the New art tab back until that exists.
 - Anonymous. People's posts are text only. Pictures come only from a verified gallery's own site with the

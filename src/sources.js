@@ -343,14 +343,17 @@ export const MASTO_CITY_TAGS = ['nyc', 'london', 'berlin', 'paris', 'tokyo', 'to
 export const ART_CITY_WORDS = ['gallery', 'art', 'exhibition', 'museum', 'art opening'];
 export const ART_QUERIES = ['gallery opening', 'art exhibition', 'opening reception', 'new painting', 'art fair', 'museum exhibition', 'sculpture',
   'live painting', 'open studio', 'art walk', 'solo show', 'group show', 'plein air', 'artist talk', 'art auction', 'mural', 'now on view', 'first friday art'];
-/** The searches for this minute: two cities paired with an art word, and one art phrase anywhere. */
+// New Mexico is home, so it is looked at more often than anywhere else (Jeffrey, Dec 16 2026): one search in every four minutes.
+export const NM_QUERIES = [['Canyon Road gallery', 'santa-fe'], ['Santa Fe art', 'santa-fe'], ['Taos art', 'taos'], ['Santa Fe gallery opening', 'santa-fe'], ['Albuquerque art', 'albuquerque'], ['Santa Fe exhibition', 'santa-fe']];
+/** The searches for this minute: two cities paired with an art word, and one art phrase anywhere (every fourth minute, a New Mexico search instead). */
 export function bskyPlan(minute) {
   const out = [];
   for (const k of [0, 1]) {
     const city = byId.get(CITY_ROTATION[(minute * 2 + k) % CITY_ROTATION.length]);
     if (city) out.push({ q: city.n + ' ' + ART_CITY_WORDS[(minute + k) % ART_CITY_WORDS.length], hint: city.id, limit: 60 });
   }
-  out.push({ q: ART_QUERIES[minute % ART_QUERIES.length], limit: 50 });
+  if (minute % 4 === 2) { const [q, hint] = NM_QUERIES[Math.floor(minute / 4) % NM_QUERIES.length]; out.push({ q, hint, limit: 50 }); }
+  else out.push({ q: ART_QUERIES[minute % ART_QUERIES.length], limit: 50 });
   return out;
 }
 export function mastoPlan(minute, instances) {

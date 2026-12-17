@@ -132,6 +132,7 @@ async def main():
         dock = await page.eval_on_selector_all('#dock button', 'els => els.filter(e => !e.hidden).map(e => e.textContent.trim())')
         check('bottom bar is near me, post, galleries, Canyon Rd', len(dock) == 4 and 'Near me' in dock[0] and 'Post' in dock[1] and 'Galleries' in dock[2] and 'Canyon' in dock[3], dock)
         check('the ticker is the whole world, not one gallery\'s list', await page.evaluate('window.__dd.S.tickQ.length > 10 && window.__dd.S.tickQ.every(id => window.__dd.S.items.get(id).kind !== "artwork")'))
+        check('Canyon Road in Santa Fe is always named on the globe, in gold', await page.evaluate('(() => { const l = window.__dd.layersData.labels.filter(f => f.properties.feat); return l.length === 1 && /Canyon Road · Santa Fe/.test(l[0].properties.text) })()'))
         t1 = await page.text_content('#tickText')
         await page.wait_for_timeout(5000)
         t2 = await page.text_content('#tickText')
