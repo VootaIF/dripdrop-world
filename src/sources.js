@@ -11,7 +11,7 @@ import { geoparse, byId, nearest } from '../public/places.js';
 import { badContent } from '../public/moderation.js';
 
 const H = 36e5, M = 6e4, D = 864e5;
-export const UA = 'DRIP-DROP/1.0 (+https://github.com/VootaIF/dripdrop-world)';
+export const UA = 'ART-DROP/1.0 (+https://github.com/VootaIF/dripdrop-world)';
 const s = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
 const num = (v) => { const x = typeof v === 'string' ? parseFloat(v) : v; return typeof x === 'number' && isFinite(x) ? x : null; };
 const https = (u) => (typeof u === 'string' && /^https:\/\/[^\s<>"']{4,400}$/.test(u) ? u : '');
@@ -72,6 +72,42 @@ const kindOf = (t) => (/concert|gig|live music|\bdj\b|band|set tonight|open mic|
         : /protest|march|rally|strike|vigil|election|police|outage|closed|traffic/i.test(t) ? 'news'
           : /fire|smoke|storm|flood|quake|tornado|snow|blizzard|hurricane|heat ?wave/i.test(t) ? 'weather' : 'post');
 
+/* --------------------------------------------------------------- art */
+// ART DROP shows the art world only: a public post has to be about art to get on the map.
+export const ART = /\b(art (show|opening|fair|walk|week|market|exhibit\w*|gallery|museum|studio|auction|festival)|gallery|galleries|exhibit(ion|ions|s)?|museum|vernissage|biennale?|artists?' reception|opening reception|open studios?|sculpture|sculptor|paintings?|painter|plein air|live painting|mural|printmaking|ceramics|pottery show|watercolou?rs?|oil on canvas|fine art|street art|art auction|installation art|artist talk|solo show|group show|new work)\b/i;
+export const artKind = (t) => (/(gallery|art|exhibition|exhibit|grand|show) opening|opening (night|reception|tonight|today)|reception|vernissage|first friday|art walk|opens (tonight|today|friday|saturday)/i.test(t) ? 'opening'
+  : /live painting|painting live|plein air|demo(nstration)?\b|open studios?|artist at work/i.test(t) ? 'livepaint'
+    : /sculpt|bronze|ceramic|pottery|installation/i.test(t) ? 'sculpture'
+      : /auction|art fair|biennale?|art market|art week/i.test(t) ? 'fair'
+        : /artist talk|lecture|panel|in conversation|book signing/i.test(t) ? 'talk'
+          : /exhibit|museum|on view|solo show|group show|retrospective/i.test(t) ? 'exhibition'
+            : /new (work|painting|piece|print)|just finished|available now|for sale|oil on|acrylic on|watercolou?r/i.test(t) ? 'newart' : 'art');
+
+/* ---------------------------------------------- Acosta Strong Fine Art */
+// New artwork straight from the gallery's own website (WooCommerce Store API, public, no key). Shown with the gallery's
+// permission (Jeffrey, Dec 16 2026). The spot is 200 Canyon Road; the page snaps it to the gallery's pin on the map.
+export const ACOSTA_AT = { lat: 35.6836, lng: -105.9309, name: 'Acosta Strong Fine Art', addr: '200 Canyon Road, Santa Fe' };
+const nice = (t) => (t === t.toUpperCase() ? t.toLowerCase().replace(/(^|[\s\-(“"'/])([a-zà-ÿ])/g, (m, a, b) => a + b.toUpperCase()).replace(/\b(Of|The|In|On|At|And|For|To|A|An|De|Del|La|El|Y)\b/g, (w, _1, i) => (i ? w.toLowerCase() : w)) : t);
+export function normAcosta(list, now) {
+  const exp = Math.ceil((now + 26 * H) / (6 * H)) * 6 * H; // steady for hours at a time, so unchanged pieces are not re-sent every run
+  return (Array.isArray(list) ? list : []).map((p, i) => {
+    if (!p || !p.id || !p.name || p.is_in_stock === false) return null;
+    const name = decode(p.name).replace(/\s+/g, ' ').trim();
+    const m = name.match(/^[“"'‘]?(.+?)[”"'’]?\s+by\s+(.+)$/i);
+    const title = nice(m ? m[1] : name), artist = m ? nice(m[2]) : '';
+    const pr = p.prices || {}, minor = +pr.currency_minor_unit || 0, raw = +pr.price;
+    const amount = raw > 0 ? raw / 10 ** minor : 0;
+    const img = p.images && p.images[0] && (p.images[0].thumbnail || p.images[0].src);
+    const it = item({ id: 'acosta:' + p.id, src: 'acosta', kind: 'artwork', title, text: s(strip(p.short_description), 200), url: p.permalink,
+      lat: ACOSTA_AT.lat, lng: ACOSTA_AT.lng, place: ACOSTA_AT.name, cc: 'US', who: artist, start: null, exp }, now);
+    if (!it) return null;
+    it.ts = now - i * 1000; // the website lists newest first; keep that order
+    if (amount) it.price = (pr.currency_prefix || '$') + amount.toLocaleString('en-US', { maximumFractionDigits: amount % 1 ? 2 : 0 });
+    if (https(img)) it.img = img;
+    return it;
+  }).filter(Boolean);
+}
+
 export function normBluesky(j, now, hint) {
   return (j && Array.isArray(j.posts) ? j.posts : []).map((p) => {
     const rec = p.record || {}, a = p.author || {};
@@ -81,12 +117,12 @@ export function normBluesky(j, now, hint) {
     if (labels.some((v) => BAD_LABELS.test(v))) return null;
     const at = Date.parse(rec.createdAt || p.indexedAt || '') || now;
     if (now - at > 3 * H || at - now > 10 * M) return null;
-    if (!HAPPENING.test(text) || badContent(text)) return null;
+    if (!ART.test(text) || badContent(text)) return null;
     const pl = geoparse(text, hint);
     if (!pl) return null;
     const handle = a.handle || '', rkey = String(p.uri || '').split('/').pop();
     if (!handle || !rkey) return null;
-    return item({ id: 'bsky:' + rkey, src: 'bluesky', kind: kindOf(text), title: text, text, url: `https://bsky.app/profile/${handle}/post/${rkey}`,
+    return item({ id: 'bsky:' + rkey, src: 'bluesky', kind: artKind(text), title: text, text, url: `https://bsky.app/profile/${handle}/post/${rkey}`,
       lat: pl.lat + jitter(rkey), lng: pl.lng + jitter(handle), place: pl.n, cc: pl.cc, who: '@' + handle, start: at, exp: at + 3 * H }, now);
   }).filter(Boolean);
 }
@@ -98,10 +134,10 @@ export function normMastodon(list, now, fromCityTag) {
     if (a.noindex === true || a.discoverable === false || (fromCityTag && a.bot)) return null;
     const text = s(strip(st.content), 300), at = Date.parse(st.created_at || '') || now;
     if (text.length < 20 || now - at > 3 * H || badContent(text)) return null;
-    if (!fromCityTag && !HAPPENING.test(text)) return null;
+    if (!ART.test(text)) return null;
     const pl = geoparse(text);
     if (!pl) return null;
-    return item({ id: 'masto:' + s(st.uri || st.id, 80), src: 'mastodon', kind: kindOf(text), title: text, text, url: st.url || st.uri,
+    return item({ id: 'masto:' + s(st.uri || st.id, 80), src: 'mastodon', kind: artKind(text), title: text, text, url: st.url || st.uri,
       lat: pl.lat + jitter(st.id), lng: pl.lng + jitter(st.uri), place: pl.n, cc: pl.cc, who: a.acct ? '@' + a.acct : '', start: at, exp: at + 3 * H }, now);
   }).filter(Boolean);
 }
@@ -252,10 +288,9 @@ export function parseTLE(text) {
 
 /* ----------------------------------------------------------- the jobs */
 // How often each source runs (the cron fires every minute; a few sources run each time).
-export const SCHEDULE = {
-  usgs: 5 * M, eonet: 30 * M, gdacs: 30 * M, nyc: 60 * M, launches: 3 * H, wikidata: 6 * H, iss: 6 * H, mastodon: 2 * M,
-  ticketmaster: 30 * M, seatgeek: 60 * M,
-};
+// What runs on a timer in ART DROP (Bluesky runs every minute on top of this). The general-interest sources further up
+// (earthquakes, storms, launches, NYC events, Wikidata, the space station) are no longer scheduled.
+export const SCHEDULE = { acosta: 60 * M, mastodon: 2 * M };
 export const EVENT_QUERIES = ['live music tonight', 'happening now', 'concert tonight', 'show tonight', 'festival today', 'parade today',
   'street fair', 'farmers market', 'art opening tonight', 'gallery opening', 'open mic tonight', 'comedy show tonight', 'dj set tonight',
   'block party', 'night market', 'pop up today', 'protest today', 'rally today', 'march today', 'fireworks tonight', 'power outage',
@@ -274,20 +309,23 @@ export const CITY_ROTATION = ['new-york', 'los-angeles', 'chicago', 'london', 't
   'tokyo', 'osaka', 'seoul', 'taipei', 'hong-kong', 'manila', 'jakarta', 'bangkok', 'sydney', 'melbourne', 'brisbane', 'auckland', 'wellington',
   'sao-paulo', 'rio-de-janeiro', 'buenos-aires', 'santiago', 'bogota', 'lima', 'lagos', 'nairobi', 'johannesburg', 'cape-town', 'cairo',
   'salt-lake-city', 'kansas-city', 'st-louis', 'cleveland', 'columbus', 'tampa', 'orlando', 'charlotte', 'raleigh', 'richmond', 'sacramento'];
-export const MASTO_TAGS = ['livemusic', 'concert', 'festival', 'protest', 'gig', 'event', 'art', 'exhibition', 'streetphotography', 'market'];
+export const MASTO_TAGS = ['art', 'exhibition', 'gallery', 'contemporaryart', 'painting', 'sculpture', 'museum', 'artopening', 'streetart', 'artfair'];
 export const MASTO_CITY_TAGS = ['nyc', 'london', 'berlin', 'paris', 'tokyo', 'toronto', 'sanfrancisco', 'seattle', 'portland', 'chicago', 'losangeles',
   'amsterdam', 'vienna', 'hamburg', 'munich', 'melbourne', 'sydney', 'montreal', 'vancouver', 'dublin', 'glasgow', 'manchester', 'brooklyn',
   'philadelphia', 'boston', 'austin', 'denver', 'minneapolis', 'barcelona', 'madrid', 'lisbon', 'rome', 'milan', 'copenhagen', 'stockholm', 'oslo',
   'helsinki', 'zurich', 'prague', 'warsaw', 'cologne', 'leipzig', 'brussels', 'auckland', 'wellington', 'oakland', 'atlanta', 'neworleans'];
 
-/** The searches for this minute: two cities by name (the freshest, richest results) and one event word anywhere. */
+export const ART_CITY_WORDS = ['gallery', 'art', 'exhibition', 'museum', 'art opening'];
+export const ART_QUERIES = ['gallery opening', 'art exhibition', 'opening reception', 'new painting', 'art fair', 'museum exhibition', 'sculpture',
+  'live painting', 'open studio', 'art walk', 'solo show', 'group show', 'plein air', 'artist talk', 'art auction', 'mural', 'now on view', 'first friday art'];
+/** The searches for this minute: two cities paired with an art word, and one art phrase anywhere. */
 export function bskyPlan(minute) {
   const out = [];
   for (const k of [0, 1]) {
     const city = byId.get(CITY_ROTATION[(minute * 2 + k) % CITY_ROTATION.length]);
-    if (city) out.push({ q: city.n, hint: city.id, limit: 60 });
+    if (city) out.push({ q: city.n + ' ' + ART_CITY_WORDS[(minute + k) % ART_CITY_WORDS.length], hint: city.id, limit: 60 });
   }
-  out.push({ q: EVENT_WORDS[minute % EVENT_WORDS.length], limit: 50 });
+  out.push({ q: ART_QUERIES[minute % ART_QUERIES.length], limit: 50 });
   return out;
 }
 export function mastoPlan(minute, instances) {
@@ -298,6 +336,7 @@ export function mastoPlan(minute, instances) {
 }
 
 export const fetchers = {
+  acosta: async (ctx) => normAcosta(await getJSON('https://acostastrong.com/wp-json/wc/store/v1/products?per_page=40&orderby=date&order=desc', {}, 15000), ctx.now),
   async bluesky(ctx) {
     const out = [];
     for (const { q, hint, limit } of bskyPlan(ctx.minute)) {

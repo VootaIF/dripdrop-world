@@ -220,7 +220,7 @@ function legacySocket(req) {
   if (req.headers.get('Upgrade') !== 'websocket') return new Response('Gone', { status: 410 });
   const [client, server] = Object.values(new WebSocketPair());
   server.accept();
-  server.send(JSON.stringify({ t: 'notice', text: 'DRIP DROP just got a big update. Refresh the page!' }));
+  server.send(JSON.stringify({ t: 'notice', text: 'This app just got a big update. Refresh the page!' }));
   server.close(4000, 'refresh');
   return new Response(null, { status: 101, webSocket: client });
 }

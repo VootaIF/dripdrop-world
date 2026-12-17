@@ -7,7 +7,7 @@
     "labels": []
    },
    "record": {
-    "text": "Live music tonight in Austin at the Mohawk, doors at 8!",
+    "text": "Gallery opening tonight in Austin at Mohawk Arts, doors at 8!",
     "createdAt": "2026-12-13T02:26:40.000Z"
    },
    "labels": []
@@ -23,7 +23,7 @@
     ]
    },
    "record": {
-    "text": "Huge parade happening in Paris right now, streets packed",
+    "text": "Huge exhibition opening in Paris right now, the gallery is packed",
     "createdAt": "2026-12-13T02:41:40.000Z"
    },
    "labels": []
@@ -34,7 +34,7 @@
     "handle": "carol.bsky.social"
    },
    "record": {
-    "text": "Concert tonight in Tokyo was unreal, the crowd was huge",
+    "text": "New paintings on view in Tokyo tonight, the gallery crowd was huge",
     "createdAt": "2026-12-13T02:36:40.000Z"
    },
    "labels": [
@@ -49,7 +49,7 @@
     "handle": "dan.bsky.social"
    },
    "record": {
-    "text": "replying about the festival in Berlin tonight lol",
+    "text": "replying about the art fair in Berlin tonight lol",
     "createdAt": "2026-12-13T02:36:40.000Z",
     "reply": {
      "root": {}
@@ -63,7 +63,7 @@
     "handle": "erin.bsky.social"
    },
    "record": {
-    "text": "Street fair downtown in Denver today, so many food trucks",
+    "text": "Art walk downtown in Denver today, so many galleries open late",
     "createdAt": "2026-12-13T02:16:40.000Z"
    },
    "labels": []
@@ -85,7 +85,7 @@
     "handle": "gus.bsky.social"
    },
    "record": {
-    "text": "Old post: concert tonight in London",
+    "text": "Old post: gallery opening tonight in London",
     "createdAt": "2026-12-12T21:46:40.000Z"
    },
    "labels": []
@@ -96,10 +96,20 @@
     "handle": "hal.bsky.social"
    },
    "record": {
-    "text": "Snow storm today in Chicago, the whole city is white",
+    "text": "New sculpture exhibition today in Chicago, the whole museum is packed",
     "createdAt": "2026-12-13T02:34:40.000Z"
    },
    "labels": []
+  },
+  {
+   "uri": "at://did:plc:ian/app.bsky.feed.post/3ian",
+   "author": {
+    "handle": "ian.bsky.social"
+   },
+   "record": {
+    "text": "Live music tonight in Seattle at the Crocodile, doors at 8!",
+    "createdAt": "2026-12-13T02:26:40.000Z"
+   }
   }
  ]
 }

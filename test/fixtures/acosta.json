@@ -1,0 +1,76 @@
+[
+ {
+  "id": 99111,
+  "name": "&#8220;REZ DOGS IN MOONLIT FLURRY&#8221; BY BLAIR ROBBINS",
+  "permalink": "https://acostastrong.com/product/rez-dogs-in-moonlit-flurry-by-blair-robbins/",
+  "short_description": "<p>12x16x2.5, mixed media on panel</p>",
+  "prices": {
+   "price": "280000",
+   "currency_code": "USD",
+   "currency_minor_unit": 2,
+   "currency_prefix": "$"
+  },
+  "images": [
+   {
+    "src": "https://acostastrong.com/app/wp-content/uploads/2026/12/IMG_8488.jpg",
+    "thumbnail": "https://acostastrong.com/app/wp-content/uploads/2026/12/IMG_8488.jpg"
+   }
+  ],
+  "categories": [
+   {
+    "id": 286,
+    "name": "Blair Robbins",
+    "slug": "blair-robbins"
+   }
+  ],
+  "is_in_stock": true,
+  "attributes": []
+ },
+ {
+  "id": 99002,
+  "name": "\u201cRain Over Pedernal\u201d by Rick Young",
+  "permalink": "https://acostastrong.com/product/rain-over-pedernal-by-rick-young/",
+  "short_description": "<p>Oil on canvas, 12 x 12 inches</p>",
+  "prices": {
+   "price": "180000",
+   "currency_code": "USD",
+   "currency_minor_unit": 2,
+   "currency_prefix": "$"
+  },
+  "images": [
+   {
+    "src": "https://acostastrong.com/app/wp-content/uploads/2026/11/rain.jpg",
+    "thumbnail": "https://acostastrong.com/app/wp-content/uploads/2026/11/rain-300x300.jpg"
+   }
+  ],
+  "is_in_stock": true
+ },
+ {
+  "id": 98000,
+  "name": "\u201cSOLD PIECE\u201d BY SOMEONE",
+  "permalink": "https://acostastrong.com/product/sold/",
+  "short_description": "",
+  "prices": {
+   "price": "50000",
+   "currency_minor_unit": 2
+  },
+  "images": [],
+  "is_in_stock": false
+ },
+ {
+  "id": 97000,
+  "name": "Untitled bronze",
+  "permalink": "https://acostastrong.com/product/untitled-bronze/",
+  "short_description": "<p>Bronze, edition of 12</p>",
+  "prices": {
+   "price": "0",
+   "currency_minor_unit": 2
+  },
+  "images": [
+   {
+    "src": "javascript:alert(1)"
+   }
+  ],
+  "is_in_stock": true
+ }
+]

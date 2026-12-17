@@ -23,9 +23,11 @@ import { checkText, okLink } from '../public/moderation.js';
 import { groupMethods, GROUP_OPS } from './groups.js';
 
 const M = 6e4, H = 36e5, D = 864e5;
-export const DROP_KINDS = ['event', 'party', 'music', 'art', 'food', 'sports', 'hang', 'ask', 'market', 'nature', 'restaurant', 'club', 'park', 'biz', 'place'];
+// Sections people can post in. The art ones are what ART DROP offers; the older ones stay valid so nothing already posted breaks.
+export const DROP_KINDS = ['newart', 'opening', 'exhibition', 'livepaint', 'sculpture', 'talk', 'fair', 'art', 'gallery', 'studio', 'museum',
+  'event', 'party', 'music', 'food', 'sports', 'hang', 'ask', 'market', 'nature', 'restaurant', 'club', 'park', 'biz', 'place'];
 // Posts about a place (rather than something happening) stay on the map for a week instead of a day.
-export const PLACE_KINDS = ['restaurant', 'club', 'park', 'biz', 'place'];
+export const PLACE_KINDS = ['gallery', 'studio', 'museum', 'restaurant', 'club', 'park', 'biz', 'place'];
 export const SPACE_KINDS = ['studio', 'venue', 'gallery', 'rehearsal', 'workshop', 'other'];
 export const LIMITS = {
   text: 240, dropText: 140, spaceName: 60, spaceText: 300, hist: 40, histAge: 30 * M,
@@ -41,6 +43,7 @@ const PRIVATE = ['dev', 'ip', 'goers'];
 // snapshot every few minutes; so is the feed job's bookkeeping.
 const SNAP_EVERY = 10 * M, SNAP_CHARS = 200e3, WRITE_BUDGET = 80e3;
 const HEAT_CELLS = 20000;
+const RETIRED = ['usgs', 'eonet', 'gdacs', 'launch', 'nyc', 'wikidata', 'ticketmaster', 'seatgeek'];
 const isUser = (it) => it.src === 'drop' || it.src === 'space';
 // How much one thing adds to its area's all-time popularity: what people post counts most, then real events.
 const heatWeight = (it) => (it.src === 'drop' ? 5 : it.src === 'space' ? 3 : ['bluesky', 'mastodon'].includes(it.src) ? 1 : ['usgs', 'eonet', 'gdacs'].includes(it.src) ? 1 : 3);
@@ -97,6 +100,7 @@ export class HubCore {
       }
       if (!this.vol.iss) { const old = JSON.parse(st.get('iss') || 'null'); if (old && old.l1 && old.l2) this.vol.iss = old; }
     } catch { /* start fresh: the feed job refills the globe within minutes */ }
+    for (const [id, it] of this.items) if (RETIRED.includes(it.src)) this.items.delete(id); // sources ART DROP no longer shows
     if (!this.heatSince) { // first run with history: start the count from what is on the globe right now
       this.heatSince = now;
       for (const it of this.items.values()) this.bump(it.lat, it.lng, heatWeight(it));
@@ -658,7 +662,7 @@ export class HubCore {
           emoji: g.emoji, open: !!g.open, place: g.place, n: g.members.length, online: g.members.filter((m) => online.has(m.dev)).length, last: g.last,
           msgs: (this.gmsgs.get(g.id) || []).length })) };
       }
-      case 'gdel': { const g = this.groups.get(str(a.id, 30)); if (!g) return { ok: false }; this.gdelete(g, 'removed by DRIP DROP'); return { ok: true }; }
+      case 'gdel': { const g = this.groups.get(str(a.id, 30)); if (!g) return { ok: false }; this.gdelete(g, 'removed by ART DROP'); return { ok: true }; }
       default: return { error: 'unknown op' };
     }
   }

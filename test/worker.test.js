@@ -21,6 +21,7 @@ const ROUTES = [
   ['api.bsky.app', () => fx('bluesky.json')], ['/api/v1/timelines/tag/', () => fx('mastodon.json')], ['earthquake.usgs.gov', () => fx('usgs.json')],
   ['eonet.gsfc.nasa.gov', () => fx('eonet.json')], ['gdacs.org', () => fx('gdacs.xml')], ['thespacedevs.com', () => fx('launches.json')],
   ['data.cityofnewyork.us', () => fx('nyc.json')], ['query.wikidata.org', () => fx('wikidata.json')], ['celestrak.org', () => fx('tle.txt')],
+  ['acostastrong.com', () => fx('acosta.json')],
 ];
 const calls = [];
 globalThis.fetch = async (url) => {
@@ -47,14 +48,16 @@ async function minuteRuns(n) {
   clock = NOW;
 }
 
-test('the cron fills the globe from every free source within a few minutes', async () => {
+test('the cron fills the map with art: public posts and the gallery\'s new artwork', async () => {
   await minuteRuns(6);
   const res = await worker.fetch(req('/feed.json'), rt.env, ctx);
   assert.equal(res.headers.get('content-type'), 'application/json; charset=utf-8');
   const feed = await res.json();
   const srcs = new Set(feed.items.map((i) => i.src));
-  for (const s of ['bluesky', 'mastodon', 'usgs', 'eonet', 'gdacs', 'launch', 'nyc', 'wikidata']) assert.ok(srcs.has(s), 'missing ' + s);
-  assert.ok(feed.iss && feed.iss.l1.startsWith('1 25544'), 'space station orbit is included');
+  assert.deepEqual([...srcs].sort(), ['acosta', 'bluesky', 'mastodon']);
+  const art = feed.items.find((i) => i.id === 'acosta:99111');
+  assert.ok(art.img && art.price === '$2,800' && art.who === 'Blair Robbins', 'artwork carries its photo, price and artist');
+  assert.ok(!calls.some((u) => /usgs|eonet|gdacs|spacedevs|cityofnewyork|wikidata|celestrak/.test(u)), 'earthquakes, storms, launches and the rest are not fetched');
   assert.ok(!calls.some((u) => u.includes('ticketmaster') || u.includes('seatgeek')), 'keyed sources stay off without keys');
 });
 
@@ -94,8 +97,8 @@ test('admin API: right key works, wrong keys are throttled', async () => {
   const ok = await post({ key: 'test-admin-key-0123456789', op: 'stats' });
   assert.equal(ok.status, 200);
   const st = await ok.json();
-  assert.ok(st.total > 10 && st.items.drop === 1);
-  assert.ok(st.sources.usgs && st.sources.usgs.n >= 1, 'source log is visible');
+  assert.ok(st.total > 5 && st.items.drop === 1);
+  assert.ok(st.sources.acosta && st.sources.acosta.n >= 1, 'source log is visible');
   const banner = await (await post({ key: 'test-admin-key-0123456789', op: 'banner', args: { x: 'Hello world' } })).json();
   assert.equal(banner.banner, 'Hello world');
   for (let i = 0; i < 8; i++) assert.equal((await post({ key: 'wrong-wrong-wrong-wrong', op: 'stats' }, '192.0.2.7')).status, 403);
@@ -105,7 +108,7 @@ test('admin API: right key works, wrong keys are throttled', async () => {
 
 test('status page and the visitor kick', async () => {
   const st = await (await worker.fetch(req('/status.json'), rt.env, ctx)).json();
-  assert.ok(st.total > 10 && st.sources.bluesky);
+  assert.ok(st.total > 5 && st.sources.bluesky);
   clock = NOW + 3600e3; // an hour with no cron: the next visitor starts the job
   const before = calls.length;
   await worker.fetch(req('/feed.json'), rt.env, ctx);
@@ -147,7 +150,7 @@ test('the world survives a restart (deploys restart the Hub)', async () => {
   W.default; // same worker module, fresh Hub instance on the same database
   const feed = JSON.parse(await rt.env.HUB.get(rt.env.HUB.idFromName('earth')).feed());
   assert.ok(feed.items.some((i) => i.title === 'Samba in the square tonight'));
-  assert.ok(feed.items.length > 10);
+  assert.ok(feed.items.length > 5);
   const back = await socket('g-ana', '198.51.100.20', 'Ana');
   const g = back.last('groups').list.find((x) => x.id === groupId);
   assert.ok(g && g.n === 2, 'the group and its members are still there');

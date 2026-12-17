@@ -8,31 +8,34 @@ const NOW = 1797130000000;
 const fx = (f) => readFileSync(new URL('./fixtures/' + f, import.meta.url), 'utf8');
 const j = (f) => JSON.parse(fx(f));
 
-test('bluesky: keeps posts about something happening in a named place, skips the rest', () => {
+test('bluesky: keeps posts about art in a named place, skips the rest', () => {
   const out = S.normBluesky(j('bluesky.json'), NOW);
   const places = out.map((i) => i.place).sort();
   assert.deepEqual(places, ['Austin', 'Chicago', 'Denver']);
   const a = out.find((i) => i.place === 'Austin');
   assert.equal(a.url, 'https://bsky.app/profile/alice.bsky.social/post/3aaa');
   assert.equal(a.who, '@alice.bsky.social');
-  assert.equal(a.kind, 'music');
+  assert.equal(a.kind, 'opening');
+  assert.equal(out.find((i) => i.place === 'Chicago').kind, 'sculpture');
   assert.ok(Math.abs(a.lat - 30.27) < 0.05 && Math.abs(a.lng + 97.74) < 0.05, 'placed near the city');
   assert.ok(a.exp <= NOW + 3 * 36e5, 'posts expire within 3 hours');
   // skipped: author opted out of logged-out apps, porn label, reply, opinion post, too old
-  for (const h of ['bob', 'carol', 'dan', 'fay', 'gus']) assert.ok(!out.some((i) => i.who.startsWith('@' + h)), h);
+  // and anything that is not about art (live music in Seattle)
+  for (const h of ['bob', 'carol', 'dan', 'fay', 'gus', 'ian']) assert.ok(!out.some((i) => i.who.startsWith('@' + h)), h);
 });
 
 test('bluesky city search: hint places a capitalised city name that is also a common word', () => {
-  const post = { posts: [{ uri: 'at://x/app.bsky.feed.post/3zz', author: { handle: 'z.bsky.social' }, record: { text: 'Denver tonight is packed for the show', createdAt: new Date(NOW - 6e4).toISOString() } }] };
+  const post = { posts: [{ uri: 'at://x/app.bsky.feed.post/3zz', author: { handle: 'z.bsky.social' }, record: { text: 'Denver tonight is packed for the gallery opening', createdAt: new Date(NOW - 6e4).toISOString() } }] };
   assert.equal(S.normBluesky(post, NOW).length, 0, 'Denver alone is ambiguous');
   assert.equal(S.normBluesky(post, NOW, 'denver')[0].place, 'Denver');
 });
 
 test('mastodon: respects opt-outs and content warnings, city hashtags place posts', () => {
   const out = S.normMastodon(j('mastodon.json'), NOW, false);
-  assert.deepEqual(out.map((i) => i.place), ['Berlin'], 'noindex and sensitive posts are skipped; non-event post needs a city tag run');
+  assert.deepEqual(out.map((i) => i.place), ['Berlin'], 'noindex and sensitive posts are skipped, and so is a post that is not about art');
+  assert.equal(out[0].kind, 'art');
   const city = S.normMastodon(j('mastodon.json'), NOW, true);
-  assert.deepEqual(city.map((i) => i.place).sort(), ['Amsterdam', 'Berlin']);
+  assert.deepEqual(city.map((i) => i.place), ['Berlin'], 'a city hashtag alone is not enough: the post still has to be about art');
 });
 
 test('mastodon: a server that asks for sign-in is skipped for the next one; other errors still show', async () => {
@@ -92,13 +95,14 @@ test('item() rejects bad coordinates and non-https links', () => {
   assert.equal(S.item({ id: 'x', title: 't', lat: 10, lng: 10, url: 'javascript:alert(1)' }, NOW).url, '');
 });
 
-test('search plan rotates events and cities', () => {
+test('search plan rotates art phrases and cities', () => {
   for (const id of S.CITY_ROTATION) assert.ok(byId.has(id), 'unknown city in rotation: ' + id);
   const a = S.bskyPlan(0), b = S.bskyPlan(1);
   assert.equal(a.length, 3);
   assert.notEqual(a[0].q, b[0].q);
-  assert.ok(a[0].hint && a[1].hint && !a[2].hint, 'two cities with hints, then one event word');
-  assert.equal(a[0].q, byId.get(a[0].hint).n);
+  assert.ok(a[0].hint && a[1].hint && !a[2].hint, 'two cities with hints, then one art phrase');
+  assert.ok(a[0].q.startsWith(byId.get(a[0].hint).n + ' ') && S.ART_QUERIES.includes(a[2].q));
+  assert.deepEqual(Object.keys(S.SCHEDULE).sort(), ['acosta', 'mastodon'], 'earthquakes, storms and launches are no longer scheduled');
   const seen = new Set();
   for (let m = 0; m < 400; m++) { seen.add(S.bskyPlan(m)[0].hint); seen.add(S.bskyPlan(m)[1].hint); }
   assert.ok(seen.size >= 90, 'every city comes up');
@@ -113,4 +117,29 @@ test('geoparse basics', () => {
   assert.equal(geoparse('la la land'), null);
   assert.equal(geoparse('#NYC tonight').n, 'New York');
   assert.equal(geoparse('Festival in São Paulo hoje').n, 'Sao Paulo');
+});
+
+test('acosta strong: new artwork becomes map items with title, artist, price and photo', () => {
+  const out = S.normAcosta(j('acosta.json'), NOW);
+  assert.deepEqual(out.map((i) => i.id), ['acosta:99111', 'acosta:99002', 'acosta:97000'], 'sold pieces are left out');
+  const a = out[0];
+  assert.equal(a.title, 'Rez Dogs in Moonlit Flurry');
+  assert.equal(a.who, 'Blair Robbins');
+  assert.equal(a.kind, 'artwork');
+  assert.equal(a.price, '$2,800');
+  assert.equal(a.text, '12x16x2.5, mixed media on panel');
+  assert.equal(a.img, 'https://acostastrong.com/app/wp-content/uploads/2026/12/IMG_8488.jpg');
+  assert.equal(a.url, 'https://acostastrong.com/product/rez-dogs-in-moonlit-flurry-by-blair-robbins/');
+  assert.equal(a.place, 'Acosta Strong Fine Art');
+  assert.ok(Math.abs(a.lat - 35.68) < 0.02 && Math.abs(a.lng + 105.93) < 0.02, 'placed on Canyon Road');
+  assert.ok(a.ts > out[1].ts, 'newest first, as the website lists them');
+  assert.equal(out[1].title, 'Rain Over Pedernal');
+  assert.equal(out[1].who, 'Rick Young');
+  assert.equal(out[1].img, 'https://acostastrong.com/app/wp-content/uploads/2026/11/rain-300x300.jpg', 'the small picture when there is one');
+  const b = out[2];
+  assert.equal(b.title, 'Untitled bronze');
+  assert.equal(b.price, undefined, 'no price shown when the site has none');
+  assert.equal(b.img, undefined, 'only real https pictures');
+  assert.deepEqual(S.normAcosta({ message: 'error' }, NOW), []);
+  assert.equal(S.normAcosta(j('acosta.json'), NOW + 36e5)[0].exp, a.exp, 'an unchanged piece is not re-sent every hour');
 });
