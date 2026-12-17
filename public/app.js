@@ -365,7 +365,7 @@ function draw(force) {
     if (lblSig !== shown.lbl) {
       shown.lbl = lblSig;
       layersData.labels = kept.map((h) => (h.feat
-        ? pt(CANYON.lat, CANYON.lng, { text: `✦ Canyon Road · Santa Fe${h.n ? ' · ' + h.n : ''}`, size: 15, feat: true })
+        ? pt(CANYON.lat, CANYON.lng, { text: `Canyon Road · Santa Fe${h.n ? ' · ' + h.n : ''}`, size: 15, feat: true })
         : pt(h.p.lat, h.p.lng, { text: `${h.p.n} · ${h.n}`, size: Math.round(clamp(11 + Math.log2(h.n + 1) * 1.6, 11, 17)), feat: false })));
       set('dd-labels', layersData.labels);
     }
