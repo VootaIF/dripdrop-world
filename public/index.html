@@ -3,17 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-<title>ART DROP: discover art, explore galleries</title>
-<meta name="description" content="A live map of the art world, starting on Canyon Road in Santa Fe. See new artwork as it arrives, find galleries anywhere you zoom in, and walk to them. Free, no sign-up.">
-<meta property="og:title" content="ART DROP: discover art, explore galleries">
-<meta property="og:description" content="A live map of new artwork and galleries, starting on Canyon Road in Santa Fe. Free, no sign-up.">
+<title>ART DROP: art, music and creative events</title>
+<meta name="description" content="A live map of art, music and creative events around the world. See what is on in every major creative city, find galleries anywhere you zoom in, and post your own. Free, no sign-up.">
+<meta property="og:title" content="ART DROP: art, music and creative events">
+<meta property="og:description" content="A live map of art, music and creative events around the world. Free, no sign-up.">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://dripdrop-world.hytillidie.workers.dev/og.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="ART DROP: discover art, explore galleries">
-<meta name="twitter:description" content="A live map of new artwork and galleries, starting on Canyon Road in Santa Fe.">
+<meta name="twitter:title" content="ART DROP: art, music and creative events">
+<meta name="twitter:description" content="A live map of art, music and creative events around the world.">
 <meta name="twitter:image" content="https://dripdrop-world.hytillidie.workers.dev/og.jpg">
 <meta name="theme-color" content="#04182b">
 <link rel="manifest" href="manifest.json">
@@ -348,27 +348,29 @@
 <div class="ticker glass" id="ticker" role="button" tabindex="0" aria-label="Latest on the map"><b><i></i>NEW</b><span id="tickText">Finding what's new…</span></div>
 <nav class="chips" id="filters" aria-label="Show">
   <button class="chip on" data-f="all">🌍 All <small id="cAll"></small></button>
+  <button class="chip" data-f="music">🎵 Music <small id="cMusic"></small></button>
+  <button class="chip" data-f="stage">🎭 Festivals, stage &amp; film <small id="cStage"></small></button>
   <button class="chip" data-f="newart" hidden>🖼️ New art <small id="cNewart"></small></button>
   <button class="chip" data-f="openings">🥂 Openings <small id="cOpenings"></small></button>
   <button class="chip" data-f="shows">🏛️ Exhibitions <small id="cShows"></small></button>
   <button class="chip" data-f="live">🎨 Live painting <small id="cLive"></small></button>
   <button class="chip" data-f="sculpture">🗿 Sculpture <small id="cSculpture"></small></button>
   <button class="chip" data-f="places">📍 Galleries &amp; studios <small id="cPlaces"></small></button>
-  <button class="chip" data-f="people">💬 Art talk <small id="cPeople"></small></button>
+  <button class="chip" data-f="people">💬 People posting <small id="cPeople"></small></button>
   <button class="chip" data-f="drops">💧 Posts <small id="cDrops"></small></button>
   <button class="chip" data-f="saved">♡ Saved <small id="cSaved"></small></button>
 </nav>
 <div class="banner glass" id="banner" hidden><span id="bannerText"></span><button id="bannerX" aria-label="Dismiss">×</button></div>
 <div class="demo" id="demoNote" hidden>Preview with sample data. The live site uses real feeds.</div>
 <button class="heat-btn glass" id="heatBtn" aria-pressed="false">🔥 Busiest: now</button>
-<div class="hint" id="hint"><span class="h-see">👆 Tap a dot or a gallery · pinch to zoom</span><span class="h-pick">👆 Now tap the map to choose the spot</span></div>
+<div class="hint" id="hint"><span class="h-see">👆 Tap a dot or a city · pinch to zoom</span><span class="h-pick">👆 Now tap the map to choose the spot</span></div>
 
 <nav class="dock glass" id="dock">
   <button id="nearBtn"><span>📍</span>Near me</button>
   <button id="artBtn" hidden><span>🖼️</span>New art</button>
   <button class="main" id="dropBtn"><span>＋</span>Post</button>
   <button id="galBtn"><span>🏛️</span>Galleries</button>
-  <button id="canyonBtn"><span>🎨</span>Canyon Rd</button>
+  <button id="canyonBtn" hidden><span>🎨</span>Canyon Rd</button>
 </nav>
 <!-- chat, Meet and groups are opened from the menu; these keep their handlers and the unread count -->
 <div hidden><button id="chatBtn"></button><button id="meetBtn"></button><button id="groupsBtn"><i class="badge" id="gBadge" hidden></i></button></div>

@@ -1,7 +1,7 @@
 {
   "name": "ART DROP",
   "short_name": "ART DROP",
-  "description": "Discover art, explore galleries, never miss an opening.",
+  "description": "Art, music and creative events around the world.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#04182b",

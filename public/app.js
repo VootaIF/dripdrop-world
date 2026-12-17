@@ -2,7 +2,7 @@
 // and 3D buildings, with galleries, new artwork, openings and posts on it. Starts on Canyon Road in Santa Fe.
 // Talks to the server over one WebSocket (/live) and loads what is on the map from /feed.json.
 // Add ?demo to the address to run on sample data with no server.
-import { byId, nearest, miles, roomsAt, legacyRoom, eventRoom, CONTINENTS, flag, ART_MARKETS } from './places.js';
+import { byId, nearest, miles, roomsAt, legacyRoom, eventRoom, CONTINENTS, flag, CREATIVE_HUBS } from './places.js';
 import { checkText, okLink } from './moderation.js';
 
 const H = 36e5, M = 6e4, D = 864e5;
@@ -50,7 +50,8 @@ const KIND = {
   artwork: K('New art', '🖼️', '#ffd166', 'art'), newart: K('New art', '🖼️', '#ffd166', 'art'), opening: K('Opening', '🥂', '#c59bff', 'art'),
   exhibition: K('Exhibition', '🏛️', '#6fb6ff', 'art'), livepaint: K('Live painting', '🎨', '#ff6b6b', 'art'), sculpture: K('Sculpture', '🗿', '#7dffcf', 'art'),
   talk: K('Artist talk', '🎤', '#ff9fd6', 'art'), fair: K('Fair or auction', '🎪', '#ffa56b', 'art'), museum: K('Museum', '🏛️', '#9fd4ff', 'places'),
-  music: K('Music', '🎵', '#ff7ad9', 'events'), arts: K('Art', '🎨', '#ffe08a', 'art'), art: K('Art', '🎨', '#ffe08a', 'art'),
+  music: K('Music', '🎵', '#ff7ad9', 'events'), festival: K('Festival', '🎉', '#ff9f43', 'events'), performance: K('Performance', '🎭', '#d48bff', 'events'),
+  film: K('Film', '🎬', '#9fd4ff', 'events'), arts: K('Art', '🎨', '#ffe08a', 'art'), art: K('Art', '🎨', '#ffe08a', 'art'),
   sports: K('Sports', '🏟️', '#7dffcf', 'events'), party: K('Party', '🎉', '#ff9f43', 'events'), market: K('Market', '🛍️', '#ffe08a', 'events'),
   food: K('Food', '🍜', '#ffb38a', 'events'), event: K('Event', '📍', '#5fe3ff', 'events'), launch: K('Launch', '🚀', '#ffffff', 'events'),
   hang: K('Hangout', '🛋️', '#7dd3ff', 'events'),
@@ -61,10 +62,10 @@ const KIND = {
 };
 const kindOf = (it) => KIND[it.kind] || KIND.event;
 const SRC = { bluesky: 'Bluesky', mastodon: 'Mastodon', usgs: 'USGS', eonet: 'NASA EONET', gdacs: 'GDACS', launch: 'Launch Library 2', nyc: 'NYC Open Data',
-  wikidata: 'Wikidata', ticketmaster: 'Ticketmaster', seatgeek: 'SeatGeek', acosta: 'Acosta Strong Fine Art', drop: 'ART DROP', space: 'ART DROP' };
+  wikidata: 'Wikidata', ticketmaster: 'Ticketmaster', seatgeek: 'SeatGeek', acosta: 'Acosta Strong Fine Art', curated: 'Event guide', drop: 'ART DROP', space: 'ART DROP' };
 // The sections people can post in. Things happening stay 24 hours; the PLACE ones (a gallery, a studio) stay 7 days.
-const DROP_KINDS = [['newart', '🖼️ New art'], ['opening', '🥂 Opening'], ['exhibition', '🏛️ Exhibition'], ['livepaint', '🎨 Live painting'], ['sculpture', '🗿 Sculpture'],
-  ['talk', '🎤 Artist talk'], ['fair', '🎪 Fair or auction'], ['gallery', '📍 Gallery'], ['studio', '🏠 Studio'], ['event', '📅 Event'], ['ask', '❓ Question']];
+const DROP_KINDS = [['music', '🎵 Music'], ['opening', '🥂 Opening'], ['exhibition', '🏛️ Exhibition'], ['festival', '🎉 Festival'], ['performance', '🎭 Performance'], ['film', '🎬 Film'],
+  ['newart', '🖼️ New art'], ['livepaint', '🎨 Live painting'], ['sculpture', '🗿 Sculpture'], ['talk', '🎤 Artist talk'], ['fair', '🎪 Fair or auction'], ['gallery', '📍 Gallery'], ['studio', '🏠 Studio'], ['event', '📅 Event'], ['ask', '❓ Question']];
 const PLACE_KINDS = new Set(['gallery', 'studio', 'museum', 'restaurant', 'club', 'park', 'biz', 'place']);
 /** Guess the section from what someone typed, so posting is one box and one button. They can still tap another section. */
 function guessKind(t) {
@@ -72,6 +73,8 @@ function guessKind(t) {
   const T = [['ask', /\?\s*$|^(anyone|does anybody|where can|who knows|what's|whats|is there)\b/],
     ['opening', /opening|reception|vernissage|first friday|art walk|opens (tonight|today|friday|saturday)/], ['livepaint', /live paint|painting (live|outside|in person)|plein air|demo\b|demonstration|at the easel/],
     ['talk', /artist talk|lecture|panel|book signing|in conversation/], ['fair', /auction|art fair|art market|draw sale|biennial/],
+    ['film', /film|screening|movie night|cinema/], ['performance', /theat(er|re)|\bplay\b|ballet|dance (show|performance)|stand-?up|comedy|improv|poetry|spoken word/],
+    ['festival', /festival|carnival|block party|fringe/], ['music', /concert|live music|\bband\b|\bdj\b|\bgig\b|open mic|karaoke|jazz|symphony|orchestra|opera|recital|album|\bsets?\b|playing (tonight|live)/],
     ['sculpture', /sculpt|bronze|ceramic|pottery|carving|installation/], ['exhibition', /exhibit|on view|solo show|group show|retrospective|museum/],
     ['newart', /new (painting|piece|work|print|arrival)|just (arrived|finished|hung)|oil on|acrylic on|watercolou?r|for sale|available/],
     ['studio', /\bstudio\b|workshop|open studio/], ['gallery', /\bgallery\b|galleries/]];
@@ -85,6 +88,8 @@ const groupOf = (it) => (it.src === 'space' ? 'spaces' : it.src === 'drop' ? 'dr
 const FILTERS = {
   all: () => true,
   newart: (it) => it.kind === 'artwork' || it.kind === 'newart',
+  music: (it) => it.kind === 'music',
+  stage: (it) => it.kind === 'festival' || it.kind === 'performance' || it.kind === 'film',
   openings: (it) => it.kind === 'opening',
   shows: (it) => it.kind === 'exhibition' || it.kind === 'fair' || it.kind === 'talk',
   live: (it) => it.kind === 'livepaint',
@@ -98,8 +103,8 @@ const FILTERS = {
 // The New art tab (bottom bar, chip and picture grid) is switched off for now (Jeffrey, Dec 16 2026): with one gallery's
 // artwork in it, a worldwide app looked like it was about that one gallery. The pieces still show on the gallery's own card.
 const NEW_ART_TAB = false;
-const CHIP_IDS = { all: 'cAll', newart: 'cNewart', openings: 'cOpenings', shows: 'cShows', live: 'cLive', sculpture: 'cSculpture', places: 'cPlaces', people: 'cPeople', drops: 'cDrops', saved: 'cSaved' };
-const WEIGHT = (it) => (it.src === 'drop' ? 5 : it.kind === 'artwork' ? 3 : it.src === 'space' ? 2 : it.kind === 'opening' || it.kind === 'livepaint' ? 2.5 : it.kind === 'exhibition' || it.kind === 'fair' ? 2 : 1);
+const CHIP_IDS = { all: 'cAll', music: 'cMusic', stage: 'cStage', newart: 'cNewart', openings: 'cOpenings', shows: 'cShows', live: 'cLive', sculpture: 'cSculpture', places: 'cPlaces', people: 'cPeople', drops: 'cDrops', saved: 'cSaved' };
+const WEIGHT = (it) => (it.src === 'drop' ? 5 : it.src === 'curated' ? 2.5 : it.kind === 'artwork' ? 3 : it.src === 'space' ? 2 : it.kind === 'opening' || it.kind === 'livepaint' ? 2.5 : it.kind === 'exhibition' || it.kind === 'fair' ? 2 : 1);
 const hexRgb = (h) => { const n = parseInt(h.slice(1), 16); return `${(n >> 16) & 255},${(n >> 8) & 255},${n & 255}`; };
 
 /* -------------------------------------------------------------- state */
@@ -132,6 +137,7 @@ const LITE = () => document.documentElement.classList.contains('lite');
 function whenText(it) {
   const now = Date.now();
   if (it.src === 'space') return 'Listed ' + ago(it.ts);
+  if (it.when) return it.when; // a researched event carries its own dates
   if (it.src === 'drop' && PLACE_KINDS.has(it.kind)) return 'Posted ' + ago(it.ts);
   if (it.start && it.start > now + 10 * M) return 'Starts ' + timeFmt.format(it.start);
   if (it.start && it.end && it.end > now && it.start <= now) return 'Happening now';
@@ -151,7 +157,7 @@ function roomTitle(key) {
   return key;
 }
 function share(title, url) {
-  const text = `${title} · ART DROP: discover art, explore galleries`;
+  const text = `${title} · ART DROP: art, music and creative events`;
   if (navigator.share) { navigator.share({ title: 'ART DROP', text, url }).catch(() => {}); return; }
   if (navigator.clipboard) { navigator.clipboard.writeText(url).then(() => toast('Link copied! Paste it in a text, email or post.'), () => {}); return; }
   window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`, '_blank', 'noopener');
@@ -351,17 +357,17 @@ function draw(force) {
       }
       layersData.heat = [...cells.values()].map(([lat, lng, w]) => pt(lat, lng, { t: heat01(w), s: 0.7 + heat01(w) * (S.heatMode === 'all' ? 1.3 : 0.9) }));
       // the major art markets are always hot zones, whatever is posted this minute
-      for (const id of ART_MARKETS) { const p = byId.get(id); layersData.heat.push(pt(p.lat, p.lng, { t: 0.9, s: 1.45, market: true })); }
+      for (const id of CREATIVE_HUBS) { const p = byId.get(id); layersData.heat.push(pt(p.lat, p.lng, { t: 0.9, s: 1.45, market: true })); }
       set('dd-heat', layersData.heat);
     }
     // Home is always named on the globe, in gold: Canyon Road in Santa Fe, whether or not anything is posted there right now.
     const hot = hotPlaces(vis || visible()), home = byId.get('santa-fe');
     const kept = home ? [{ ...(hot.find((h) => h.p.id === 'santa-fe') || { p: home, n: 0 }), feat: true }] : [];
     // then the major art markets, always named even on a quiet day, then wherever else is busy
-    const markets = ART_MARKETS.map((id) => hot.find((h) => h.p.id === id) || { p: byId.get(id), n: 0, w: 0 }).sort((a, b) => b.w - a.w);
-    for (const h of [...markets, ...hot.filter((h) => !ART_MARKETS.includes(h.p.id))]) {
+    const markets = CREATIVE_HUBS.map((id) => hot.find((h) => h.p.id === id) || { p: byId.get(id), n: 0, w: 0 }).sort((a, b) => b.w - a.w);
+    for (const h of [...markets, ...hot.filter((h) => !CREATIVE_HUBS.includes(h.p.id))]) {
       if (h.p.id === 'santa-fe') continue;
-      if (kept.length >= 26) break;
+      if (kept.length >= 64) break;
       if (kept.some((k) => miles(k.p.lat, k.p.lng, h.p.lat, h.p.lng) < 180)) continue; // no labels on top of each other
       kept.push(h);
     }
@@ -370,7 +376,7 @@ function draw(force) {
       shown.lbl = lblSig;
       layersData.labels = kept.map((h) => (h.feat
         ? pt(CANYON.lat, CANYON.lng, { text: `Canyon Road · Santa Fe${h.n ? ' · ' + h.n : ''}`, size: 15, feat: true })
-        : pt(h.p.lat, h.p.lng, { text: h.n ? `${h.p.n} · ${h.n}` : h.p.n, size: Math.round(clamp(11 + Math.log2(h.n + 1) * 1.6, ART_MARKETS.includes(h.p.id) ? 13 : 11, 17)), feat: false })));
+        : pt(h.p.lat, h.p.lng, { text: h.n ? `${h.p.n} · ${h.n}` : h.p.n, size: Math.round(clamp(11 + Math.log2(h.n + 1) * 1.6, CREATIVE_HUBS.includes(h.p.id) ? 13 : 11, 17)), feat: false })));
       set('dd-labels', layersData.labels);
     }
     drawRings();
@@ -674,9 +680,9 @@ function renderPlaceList(list) {
   ul.dataset.sig = sig;
   if (!list.length) {
     const hot = hotPlaces(visible())[0];
-    ul.innerHTML = `<li class="empty">${S.sel.poi ? 'Nothing posted about this place yet.' : 'Quiet around here right now.'}<br>Know of an opening or a new piece? Tap <b>＋ Post here</b> to put it on the map.`
-      + `<br><button class="btn small" id="pHot" style="margin-top:10px">🎨 Take me to Canyon Road${hot ? '' : ', Santa Fe'}</button></li>`;
-    $('pHot').onclick = goCanyon;
+    ul.innerHTML = `<li class="empty">${S.sel.poi ? 'Nothing posted about this place yet.' : 'Quiet around here right now.'}<br>Know of a show, an opening or a gig? Tap <b>＋ Post here</b> to put it on the map.`
+      + (hot ? `<br><button class="btn small" id="pHot" style="margin-top:10px">🔥 Busiest right now: ${esc(hot.p.n)}</button>` : '') + '</li>';
+    if ($('pHot')) $('pHot').onclick = () => tapAt(hot.p.lat, hot.p.lng, { exact: true });
     $('pMore').hidden = true;
     return;
   }
@@ -715,7 +721,7 @@ function renderItem() {
   if (it.going) facts.push(`🙋 ${it.going} going`);
   $('iFacts').innerHTML = facts.map((f) => `<div>${f}</div>`).join('');
   const acts = [];
-  if (it.url) acts.push(`<a class="btn primary" href="${esc(it.url)}" target="_blank" rel="noopener noreferrer nofollow ugc">${art ? 'View at the gallery' : it.src === 'drop' || it.src === 'space' ? '🔗 Open link' : 'Open on ' + esc(SRC[it.src] || 'source')}</a>`);
+  if (it.url) acts.push(`<a class="btn primary" href="${esc(it.url)}" target="_blank" rel="noopener noreferrer nofollow ugc">${art ? 'View at the gallery' : it.src === 'drop' || it.src === 'space' ? '🔗 Open link' : it.src === 'curated' ? 'Official page' : 'Open on ' + esc(SRC[it.src] || 'source')}</a>`);
   if (art || it.src === 'drop' || it.src === 'space') acts.push(`<a class="btn" href="https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=${it.lat.toFixed(6)},${it.lng.toFixed(6)}" target="_blank" rel="noopener noreferrer">🚶 Directions</a>`);
   acts.push(`<button class="btn${saved.has(it.id) ? ' primary' : ''}" data-a="save">${saved.has(it.id) ? '♥ Saved' : '♡ Save'}</button>`);
   if (!art && (it.src === 'drop' || it.src === 'space' || it._g === 'events')) acts.push(`<button class="btn${going.has(it.id) ? ' primary' : ''}" data-a="going">🙋 ${going.has(it.id) ? 'Going' : 'I’m going'}${it.going ? ' · ' + it.going : ''}</button>`);
@@ -725,7 +731,8 @@ function renderItem() {
   $('iNote').textContent = art ? 'From the gallery’s own website. Ask the gallery to confirm the piece is on display before you visit.'
     : it.src === 'drop' || it.src === 'space' ? 'Posted anonymously on ART DROP. Not checked by us; meet in public places.'
     : it.src === 'bluesky' || it.src === 'mastodon' ? `A public post from ${SRC[it.src]}. It belongs to its author; open it to see the original.`
-      : `Data from ${SRC[it.src] || it.src}. Open it for the official details.`;
+      : it.src === 'curated' ? 'Looked up on the organizer’s own page. Dates and details can change: the official page is the one that counts.'
+        : `Data from ${SRC[it.src] || it.src}. Open it for the official details.`;
 }
 $('iActions').onclick = (e) => {
   const a = e.target.closest('[data-a]');
@@ -974,6 +981,10 @@ function goCanyon() {
   openPlace(CANYON.lat, CANYON.lng, { exact: true, radius: CANYON.radius, title: 'Canyon Road, Santa Fe', zoom: CANYON.zoom, pitch: 50 });
 }
 $('canyonBtn').onclick = goCanyon;
+// The Canyon Rd tab is off (Jeffrey, Dec 16 2026): the app is not mainly about Canyon Road, and nobody is sent there on arrival.
+// Canyon Road keeps its gold name on the globe and a line in the menu.
+const CANYON_TAB = false;
+$('canyonBtn').hidden = !CANYON_TAB;
 /** Art around you. With permission the phone's own location is used (it stays on the phone); otherwise the rough area. */
 function showMyArea(precise) {
   if (precise) return openPlace(precise.lat, precise.lng, { exact: true, radius: 0.6, title: 'A short walk from you', zoom: 15.2, pitch: 45 });
@@ -983,15 +994,15 @@ function showMyArea(precise) {
 $('nearBtn').onclick = () => {
   const rough = () => { if (S.me && S.me.at) showMyArea(); else toast('We couldn’t tell where you are. Tap the map instead.', true); };
   if (!navigator.geolocation) return rough();
-  toast('Finding art near you…');
+  toast('Finding what is near you…');
   navigator.geolocation.getCurrentPosition((pos) => showMyArea({ lat: pos.coords.latitude, lng: pos.coords.longitude }), rough, { enableHighAccuracy: true, timeout: 7000, maximumAge: 120000 });
 };
-/** Open on the art nearest you: Canyon Road if you are in or near Santa Fe (or we can't tell), otherwise your own area. */
+/** Open on what is happening around you. If we can't tell where you are, the globe stays as it is. */
 function areaFirst() {
   if (S.areaShown || !(S.me && S.me.at)) return;
   if (['room', 'item', 'at', 'g'].some((k) => params.get(k))) return; // a shared link opens what it points at instead
   S.areaShown = true;
-  setTimeout(() => { if (S.sel || S.item || document.querySelector('.panel.show, .sheet.show')) return; if (nearSantaFe() || DEMO) goCanyon(); else showMyArea(); }, 700);
+  setTimeout(() => { if (S.sel || S.item || document.querySelector('.panel.show, .sheet.show')) return; showMyArea(); }, 700);
 }
 // Chat: straight into the chat for your city (or the whole world if we can't tell where you are).
 $('chatBtn').onclick = () => {
@@ -1059,17 +1070,17 @@ function renderGalleries() {
     li.append(b);
     return li;
   }));
-  if (!list.length) $('galList').innerHTML = '<li class="empty">No galleries in view yet.<br><button class="btn small" id="galCanyon" style="margin-top:10px">🎨 Take me to Canyon Road</button></li>';
-  if ($('galCanyon')) $('galCanyon').onclick = goCanyon;
+  if (!list.length) $('galList').innerHTML = '<li class="empty">No galleries in view yet.<br>Zoom in on a city and they appear on the map.</li>';
 }
 function openGalleries() { renderGalleries(); showSheet('galSheet'); }
 $('galBtn').onclick = () => {
   S.gal = galleriesInView();
   if (S.gal.length) return openGalleries();
-  // too far out to see any: go to the nearest city (Canyon Road if that is Santa Fe, or we can't tell) and list them once the map has loaded there
+  // too far out to see any: go to the city in view, or the nearest one to you, and list them once the map has loaded there
+  if ((S.view.zoom || 0) < 8 && !(S.me && S.me.at)) return openGalleries();
   S.wantGal = true;
   setTimeout(() => { if (S.wantGal) { S.wantGal = false; openGalleries(); } }, 6000);
-  if (!(S.me && S.me.at) || nearSantaFe()) return flyZoom(CANYON.lat, CANYON.lng, CANYON.zoom);
+  if ((S.view.zoom || 0) < 8 && nearSantaFe()) return flyZoom(CANYON.lat, CANYON.lng, CANYON.zoom); // in Santa Fe, the gallery street is Canyon Road
   const c = (S.view.zoom || 0) >= 8 ? { lat: S.view.lat, lng: S.view.lng } : nearest(S.me.at[0], S.me.at[1], 150) || { lat: S.me.at[0], lng: S.me.at[1] };
   toast('Looking for galleries…');
   flyZoom(c.lat, c.lng, 13.6, { pitch: 0 });
@@ -1078,13 +1089,13 @@ $('galBtn').onclick = () => {
 /* ---------------------------------------------------------------- menu & docs */
 const DOCS = {
   how: ['How ART DROP works', `
-    <p>ART DROP is a live map of the art world. It starts on Canyon Road in Santa Fe and works anywhere you zoom in.</p>
-    <h3>🖼️ Discover</h3><ul><li><b>Gold dots</b> are new artwork. Tap one for the photo, the artist, the price and a link to the gallery.</li><li><b>White dots with a gold ring</b> are galleries and museums. Tap one to see what is on the map there and get walking directions.</li><li>Purple is an opening, blue an exhibition, red an artist painting live.</li></ul>
+    <p>ART DROP is a live map of creative events around the world: art, music, festivals, the stage and film. It is about creativity and connection.</p>
+    <h3>🖼️ Discover</h3><ul><li><b>Gold dots</b> are new artwork. Tap one for the photo, the artist, the price and a link to the gallery.</li><li><b>White dots with a gold ring</b> are galleries and museums. Tap one to see what is on the map there and get walking directions.</li><li>Purple is an opening, blue an exhibition, red an artist painting live, pink is live music.</li><li>The big creative cities always glow. Tap one to see what is on there.</li></ul>
     <h3>🚶 Explore</h3><ul><li>Tap <b>Galleries</b> for the ones in view and a five-stop art walk you can open in Google Maps.</li><li>Tap <b>Near me</b> for art a short walk from where you stand.</li><li>Pinch out and the map becomes a globe; pinch in for streets and buildings.</li></ul>
-    <h3>＋ Post</h3><ul><li>Know of an opening, a new piece or an artist at work? Post it in one line. It shows on the map for 24 hours; a gallery or studio stays 7 days.</li></ul>
+    <h3>＋ Post</h3><ul><li>Know of a show, a gig, an opening or an artist at work? Post it in one line. It shows on the map for 24 hours; a gallery or studio stays 7 days.</li></ul>
     <h3>💬 Talk</h3><ul><li>Chat, groups and 1-on-1 Meet are in the menu, for adults. Every place and every piece has its own chat.</li></ul>`],
   rules: ['Rules', `
-    <ul><li>Looking around is open to everyone. Chat, posting, groups and Meet are for people 18 and older.</li><li>No harassment, hate, threats or bullying.</li><li>No sexual content. None.</li><li>No links, socials, emails or phone numbers in chat (posts get one link field).</li><li>Don't post anyone's private info, home address or photos of them.</li><li>Only post art, places and events that are real.</li></ul>
+    <ul><li>Looking around is open to everyone. Chat, posting, groups and Meet are for people 18 and older.</li><li>No harassment, hate, threats or bullying.</li><li>No sexual content. None.</li><li>No links, socials, emails or phone numbers in chat (posts get one link field).</li><li>Don't post anyone's private info, home address or photos of them.</li><li>Only post events, art and places that are real.</li></ul>
     <p>Three reports from different people and you're out: 2 hours, then a day, then a week. Every post and message has a Report button. In an emergency, call your local emergency number.</p>`],
 };
 function openDoc(key) {
@@ -1096,16 +1107,17 @@ function sourcesDoc() {
   $('docTitle').textContent = 'Where it comes from';
   $('docSub').textContent = nf.format(S.items.size) + ' things on the map now';
   $('docBody').innerHTML = `<div class="doc">
-    <ul><li><b>New artwork</b>: Acosta Strong Fine Art, 200 Canyon Road, straight from the gallery's own website, refreshed every hour.</li>
+    <ul><li><b>Event guide</b>: exhibitions, art fairs, concerts and festivals looked up on the organizers' own pages. Each one links to its official page; the short description is ours.</li>
+    <li><b>Artwork</b>: Acosta Strong Fine Art in Santa Fe, straight from the gallery's own website, refreshed every hour.</li>
     <li><b>Galleries and museums</b>: the map's own data, from OpenStreetMap contributors. They appear once you zoom in on a city.</li>
-    <li><b>Public posts about art</b>: Bluesky and Mastodon. Short excerpts with a link to the original, gone after 3 hours. Authors who opt out are left out.</li>
+    <li><b>Public posts about art, music and shows</b>: Bluesky and Mastodon. Short excerpts with a link to the original, gone after 3 hours. Authors who opt out are left out.</li>
     <li><b>Posts, spaces and chats</b>: people on ART DROP.</li>
     <li><b>The map</b>: © OpenStreetMap contributors, tiles by OpenFreeMap, drawn with MapLibre.</li></ul>
     <p class="note">Run a gallery and want your new work on the map, or want something removed? Use Contact us in the menu.</p></div>`;
   showPanel('docs');
 }
 function menuDoc() {
-  $('docTitle').textContent = 'ART DROP'; $('docSub').textContent = 'Discover art. Explore galleries.';
+  $('docTitle').textContent = 'ART DROP'; $('docSub').textContent = 'Art, music and creative events, everywhere.';
   $('docBody').innerHTML = `<div class="menu-list">
     <button class="btn primary" data-m="share">↗ Share ART DROP with a friend</button>
     <button class="btn" data-m="canyon">🎨 Canyon Road, Santa Fe</button>

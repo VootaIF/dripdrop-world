@@ -3,7 +3,7 @@
   "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "ART DROP: a live map for discovering art. Galleries, new artwork, openings and exhibitions, with posts, place chats, groups and creative spaces.",
+  "description": "ART DROP: a live map of art, music and creative events around the world, with galleries, posts, place chats, groups and creative spaces.",
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",

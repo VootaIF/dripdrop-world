@@ -33,12 +33,13 @@ keep explanations plain, make the change, test it, ship it.
 - Storage: Durable Object SQLite tables `feed`, `bans2`, `chat`, `inbox`, `meta`, `groups`, `gmsg` in the instance named `earth`.
 
 ## Product rules
-- The app is **ART DROP** since Dec 16, 2026 (Jeffrey): an art discovery map, starting on Canyon Road in Santa Fe.
+- The app is **ART DROP** since Dec 16, 2026 (Jeffrey). Its focus is creativity and connection: all creative events
+  around the globe (art, music, festivals, the stage, film), and people adding their own. Music is art too.
   The address and the Worker keep the old name (`dripdrop-world`). Legal pages say "formerly DRIP DROP".
-- Art first: the page opens straight onto the map with no screen in the way. Near Santa Fe (or when we can't
-  tell) it opens on Canyon Road (`CANYON` in `public/app.js`); elsewhere on the person's own area.
-- Bottom bar: Near me, ＋ Post, Galleries, Canyon Rd. Chat, groups, Meet and creative spaces are in the
-  menu. Stranger matching (Meet) never goes back on the main screen.
+- The page opens straight onto the map with no screen in the way, on the person's own area (the globe if we can't
+  tell where they are). Nobody is sent to Canyon Road on arrival (Jeffrey, Dec 16 2026).
+- Bottom bar: Near me, ＋ Post, Galleries. The Canyon Rd tab is off (`CANYON_TAB = false`); Canyon Road keeps a line
+  in the menu and its gold name on the globe. Chat, groups, Meet and creative spaces are in the menu. Stranger matching (Meet) never goes back on the main screen.
 - 18+ is asked once, the first time someone posts, chats, joins a group or uses Meet (`needAdult` in
   `public/app.js`): one button, "I'm 18 or older · Continue", plus "Not now". No checkbox, no sign-up.
 - The New art tab is off for now (Jeffrey, Dec 16 2026): it is a worldwide app and must not look like it is about
@@ -48,7 +49,7 @@ keep explanations plain, make the change, test it, ship it.
   `https://raw.githack.com/VootaIF/dripdrop-world/reference-new-art-v1/public/index.html`.
 - Balance (Jeffrey, Dec 16 2026): art events around the globe are the main idea; Canyon Road and New Mexico art are
   highlighted and a priority, without taking the app over. Today that means: a gold "Canyon Road · Santa Fe" label
-  always on the globe (`draw()`), the Canyon Rd button, and one New Mexico search in every four minutes
+  always on the globe (`draw()`), a Canyon Road line in the menu, and one New Mexico search in every four minutes
   (`NM_QUERIES` in `src/sources.js`). The ticker, the chips and the first screen for people elsewhere stay worldwide.
 - Who it is for (Jeffrey, Dec 16 2026): collectors and art enthusiasts seeing where the hot art events are right now,
   in every major art market. `ART_MARKETS` in `public/places.js` lists them (the big U.S. markets, every Art Basel
@@ -60,7 +61,17 @@ keep explanations plain, make the change, test it, ship it.
 - Anonymous. People's posts are text only. Pictures come only from a verified gallery's own site with the
   owner's permission: today only Acosta Strong Fine Art (`fetchers.acosta` in `src/sources.js`, the public
   WooCommerce listing, hourly), always with artist, price and a link back. Sold pieces are skipped.
-- Outside posts (Bluesky, Mastodon) are kept only when they are about art (`ART` in `src/sources.js`).
+- Outside posts (Bluesky, Mastodon) are kept only when they are creative: art (`ART`), or music, festivals, the stage
+  and film (`MUSIC`); see `CREATIVE` and `creativeKind` in `src/sources.js`. Sections: Music (pink), Festivals, stage
+  & film, plus the art sections.
+- Event guide: `src/curated.js` is a checked list of real events looked up on organizers' own pages (facts, one line
+  in our own words, a link to the official page; never copied text, never invented). `normCurated` shows each from
+  three weeks before it starts until it ends. `test/curated.test.js` validates every entry. A scheduled task
+  ("ART DROP event research") re-researches the list with subagents and pushes it; it may only change that file.
+- `CREATIVE_HUBS` in `public/places.js` = the art markets plus music cities: always hot zones, always named, and one
+  is searched every minute.
+- Ticketmaster and SeatGeek feeds (music, festivals, theatre, film only; no sports) run only once Jeffrey adds a free
+  key in `/admin`. Claude must not enter keys.
 - Posting is one box and one button. The section is guessed from the text (`guessKind`) and can be changed with a
   tap; time and link sit under "More options". Colors (`KIND`): gold = new art, purple = opening, blue =
   exhibition, red = live painting, white = gallery. Things happening last 24 hours; posts about a place

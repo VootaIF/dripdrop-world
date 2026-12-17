@@ -2,11 +2,11 @@
 
 **Live:** https://dripdrop-world.hytillidie.workers.dev (the address keeps the old DRIP DROP name)
 
-A live map for discovering art. It opens on Canyon Road in Santa Fe with streets, buildings and every gallery
-on the map, and shows new artwork (photos, artist, price, link) from Acosta Strong Fine Art, plus openings,
-exhibitions, live painting and what people post. Zoom out and it is a globe of art posts from around the world.
-Browsing is open to everyone with no sign-up. Posting, place chats, group chats, Meet and creative spaces sit one
-tap further in, for adults (18+ is confirmed the first time). Free, anonymous. Runs on Cloudflare's free plan.
+A live map of creative events around the world: art, music, festivals, the stage and film. Creativity and connection
+are the point. The major creative cities always glow and are always named; tap one to see what is on. Zoom in and it
+becomes a street map with buildings and every gallery. People post their own events in one line. Browsing is open to
+everyone with no sign-up. Posting, place chats, group chats, Meet and creative spaces sit one tap further in, for adults
+(18+ is confirmed the first time). Free, anonymous. Runs on Cloudflare's free plan.
 
 ## How updates go live
 
@@ -37,11 +37,13 @@ test/                 tests (see below)
 | Source | What it adds | How often |
 | --- | --- | --- |
 | Acosta Strong Fine Art (public shop listing) | the gallery's newest artwork: photo, title, artist, price, link | hourly |
-| Bluesky public search | people posting about art in a city (openings, exhibitions, new work) | every minute |
-| Mastodon hashtags | same, from art hashtags | every 2 min |
+| Event guide (`src/curated.js`) | real exhibitions, fairs, concerts and festivals, looked up on organizers' own pages and linked to them | list refreshed by a scheduled research task; read hourly |
+| Bluesky public search | people posting about art, music and shows in a city | every minute |
+| Mastodon hashtags | same, from art and music hashtags | every 2 min |
+| Ticketmaster, SeatGeek (optional) | concerts, festivals, theatre and film from the official ticket feeds, once a free key is added in `/admin` | 30 to 60 min |
 | OpenStreetMap, via OpenFreeMap | the map itself: streets, buildings, place names, gallery and museum dots | live, in the browser |
 
-Only posts that are about art are kept. Artwork photos come only from the gallery's own site, with the
+Only posts about art, music, festivals, the stage or film are kept. Artwork photos come only from the gallery's own site, with the
 gallery's permission; people's posts are text only. Posts from other sites: short excerpts only, always linked
 to the original, gone after 3 hours, and people who opt out of third-party apps are skipped.
 

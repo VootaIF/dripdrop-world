@@ -2,16 +2,17 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as S from '../src/sources.js';
-import { geoparse, byId, ART_MARKETS } from '../public/places.js';
+import { geoparse, byId, ART_MARKETS, CREATIVE_HUBS } from '../public/places.js';
 
 const NOW = 1797130000000;
 const fx = (f) => readFileSync(new URL('./fixtures/' + f, import.meta.url), 'utf8');
 const j = (f) => JSON.parse(fx(f));
 
-test('bluesky: keeps posts about art in a named place, skips the rest', () => {
+test('bluesky: keeps posts about art, music and shows in a named place, skips the rest', () => {
   const out = S.normBluesky(j('bluesky.json'), NOW);
   const places = out.map((i) => i.place).sort();
-  assert.deepEqual(places, ['Austin', 'Chicago', 'Denver']);
+  assert.deepEqual(places, ['Austin', 'Chicago', 'Denver', 'Seattle']);
+  assert.equal(out.find((i) => i.place === 'Seattle').kind, 'music', 'music is art too: live music in Seattle is on the map');
   const a = out.find((i) => i.place === 'Austin');
   assert.equal(a.url, 'https://bsky.app/profile/alice.bsky.social/post/3aaa');
   assert.equal(a.who, '@alice.bsky.social');
@@ -20,8 +21,7 @@ test('bluesky: keeps posts about art in a named place, skips the rest', () => {
   assert.ok(Math.abs(a.lat - 30.27) < 0.05 && Math.abs(a.lng + 97.74) < 0.05, 'placed near the city');
   assert.ok(a.exp <= NOW + 3 * 36e5, 'posts expire within 3 hours');
   // skipped: author opted out of logged-out apps, porn label, reply, opinion post, too old
-  // and anything that is not about art (live music in Seattle)
-  for (const h of ['bob', 'carol', 'dan', 'fay', 'gus', 'ian']) assert.ok(!out.some((i) => i.who.startsWith('@' + h)), h);
+  for (const h of ['bob', 'carol', 'dan', 'fay', 'gus']) assert.ok(!out.some((i) => i.who.startsWith('@' + h)), h);
 });
 
 test('bluesky city search: hint places a capitalised city name that is also a common word', () => {
@@ -104,12 +104,14 @@ test('search plan rotates art phrases and cities', () => {
   for (const id of ART_MARKETS) assert.ok(byId.has(id));
   for (const id of ['new-york', 'los-angeles', 'san-francisco', 'chicago', 'miami', 'santa-fe', 'basel', 'hong-kong', 'paris', 'doha']) assert.ok(ART_MARKETS.includes(id), 'a major art market is missing: ' + id);
   const first = new Set();
-  for (let m = 0; m < ART_MARKETS.length; m++) first.add(S.bskyPlan(m)[0].hint);
-  assert.equal(first.size, ART_MARKETS.length, 'every major art market is searched about every half hour');
+  for (const id of ['nashville', 'austin', 'new-orleans']) assert.ok(CREATIVE_HUBS.includes(id), 'a music city is missing: ' + id);
+  for (const id of ART_MARKETS) assert.ok(CREATIVE_HUBS.includes(id));
+  for (let m = 0; m < CREATIVE_HUBS.length; m++) first.add(S.bskyPlan(m)[0].hint);
+  assert.equal(first.size, CREATIVE_HUBS.length, 'every creative hub is searched about once an hour');
   assert.ok(a[0].q.startsWith(byId.get(a[0].hint).n + ' ') && S.ART_QUERIES.includes(a[2].q));
-  assert.deepEqual(Object.keys(S.SCHEDULE).sort(), ['acosta', 'mastodon'], 'earthquakes, storms and launches are no longer scheduled');
+  assert.deepEqual(Object.keys(S.SCHEDULE).sort(), ['acosta', 'curated', 'mastodon', 'seatgeek', 'ticketmaster'], 'earthquakes, storms and launches are no longer scheduled');
   const nm = new Set();
-  for (let m = 0; m < 48; m++) { const p = S.bskyPlan(m)[2]; if (m % 4 === 2) { assert.ok(byId.has(p.hint), 'a New Mexico search names its city'); nm.add(p.q); } else assert.ok(S.ART_QUERIES.includes(p.q)); }
+  for (let m = 0; m < 48; m++) { const p = S.bskyPlan(m)[2]; if (m % 4 === 2) { assert.ok(byId.has(p.hint), 'a New Mexico search names its city'); nm.add(p.q); } else assert.ok((m % 2 ? S.MUSIC_QUERIES : S.ART_QUERIES).includes(p.q), 'art one minute, music the next'); }
   assert.equal(nm.size, S.NM_QUERIES.length, 'New Mexico gets one search in four, and every one of them comes up');
   const seen = new Set();
   for (let m = 0; m < 400; m++) { seen.add(S.bskyPlan(m)[0].hint); seen.add(S.bskyPlan(m)[1].hint); }
@@ -156,4 +158,15 @@ test('acosta strong: new artwork becomes map items with title, artist, price and
   assert.equal(S.artImg({ src: 'https://x.test/a.jpg', srcset: 'https://x.test/a-150.jpg 150w, https://x.test/a-300.jpg 300w' }), 'https://x.test/a-300.jpg', 'the biggest when all are small');
   assert.deepEqual(S.normAcosta({ message: 'error' }, NOW), []);
   assert.equal(S.normAcosta(j('acosta.json'), NOW + 36e5)[0].exp, a.exp, 'an unchanged piece is not re-sent every hour');
+});
+
+test('music, the stage and film count as creative; everyday chatter does not', () => {
+  for (const t of ['Live music tonight at the Blue Note', 'Opening night at the theatre', 'Film screening at the old cinema tonight', 'The symphony plays Mahler on Friday', 'Jazz night downtown'])
+    assert.ok(S.CREATIVE.test(t), t);
+  for (const t of ['Traffic on the bridge is terrible again', 'Best tacos in town', 'The game went to overtime']) assert.ok(!S.CREATIVE.test(t), t);
+  assert.equal(S.creativeKind('Live music tonight at the Blue Note'), 'music');
+  assert.equal(S.creativeKind('Street festival all weekend'), 'festival');
+  assert.equal(S.creativeKind('Opening night at the theatre'), 'performance');
+  assert.equal(S.creativeKind('Film screening at the old cinema tonight'), 'film');
+  assert.equal(S.creativeKind('Gallery opening reception with live jazz'), 'opening', 'art sections win when a post is about both');
 });

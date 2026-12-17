@@ -18,6 +18,9 @@ const POSTS = [
   ['livepaint', 'Painter working live outside the gallery right now, plein air in the cold'], ['sculpture', 'New bronze sculpture just went up in the courtyard'],
   ['newart', 'Just finished a new painting, oil on canvas, hanging it tomorrow'], ['fair', 'Art fair this weekend, early tickets are gone'],
   ['talk', 'Artist talk at 6 tonight, she is walking through the whole show'], ['art', 'The mural on the corner is finally done and it is huge'],
+  ['music', 'Live music tonight at the corner bar, the band goes on at 9'], ['music', 'Jazz trio playing the late set downtown, no cover'],
+  ['festival', 'Street festival all weekend, three stages and food trucks'], ['performance', 'Opening night at the theatre, a few seats left'],
+  ['film', 'Film screening in the park at dusk, bring a blanket'],
 ];
 // Sample artwork for previews and tests. Made-up titles and names; the live site shows the gallery's real pieces.
 const ART = [['Sample: Mesa at Dusk', 'A. Sample', '$1,800', '12 x 12, oil on canvas'], ['Sample: Blue Door, Adobe Wall', 'B. Example', '$2,400', '16 x 20, oil on panel'],
@@ -44,6 +47,13 @@ export function demoFeed() {
   }
   ART.forEach(([title, who, price, text], i) => add({ id: 'acosta:demo' + i, src: 'acosta', kind: 'artwork', title, who, price, text, img: swatch(i), url: 'https://example.com/sample-artwork',
     lat: DEMO_HOME.lat, lng: DEMO_HOME.lng, place: 'Sample Gallery', cc: 'US', start: null, ts: now - i * 1000, exp: now + 26 * H }));
+  // sample researched events (the live site lists real ones, each linked to its official page)
+  [['new-york', 'music', 'Sample: Winter Jazz Week', 'Through Jan 12', 'Sample Hall'], ['paris', 'exhibition', 'Sample: The Grand Winter Exhibition', 'Through Feb 2', 'Sample Museum'],
+    ['santa-fe', 'festival', 'Sample: Lantern Walk', 'Dec 24', 'Sample Road'], ['london', 'fair', 'Sample: January Art Fair', 'Jan 20 – 24', 'Sample Centre']].forEach(([id, kind, title, when, venue], i) => {
+    const p = byId.get(id);
+    add({ id: 'cur:demo' + i, src: 'curated', kind, title, when, text: 'A made-up event for previews and tests.', url: 'https://example.com/sample-event', lat: p.lat + 0.004, lng: p.lng + 0.004,
+      place: venue + ', ' + p.n, cc: p.cc, start: null, ts: now - i * 1000, exp: now + 26 * H });
+  });
   const drops = [['santa-fe', 'opening', 'Opening reception on Canyon Rd at 5, all welcome', [35.6822, -105.9268]], ['santa-fe', 'livepaint', 'Painting live outside until 3, come say hi', [35.6815, -105.9248]],
     ['albuquerque', 'exhibition', 'New print show at the co-op, up through January'], ['austin', 'opening', 'Studio opening on the east side tonight'],
     ['tokyo', 'opening', 'Pop-up gallery in Shimokitazawa tonight'], ['london', 'talk', 'Artist talk at the gallery, 7pm, free'], ['sao-paulo', 'sculpture', 'New sculpture in the square, unveiled today'],

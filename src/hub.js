@@ -25,7 +25,7 @@ import { groupMethods, GROUP_OPS } from './groups.js';
 const M = 6e4, H = 36e5, D = 864e5;
 // Sections people can post in. The art ones are what ART DROP offers; the older ones stay valid so nothing already posted breaks.
 export const DROP_KINDS = ['newart', 'opening', 'exhibition', 'livepaint', 'sculpture', 'talk', 'fair', 'art', 'gallery', 'studio', 'museum',
-  'event', 'party', 'music', 'food', 'sports', 'hang', 'ask', 'market', 'nature', 'restaurant', 'club', 'park', 'biz', 'place'];
+  'event', 'party', 'music', 'festival', 'performance', 'film', 'food', 'sports', 'hang', 'ask', 'market', 'nature', 'restaurant', 'club', 'park', 'biz', 'place'];
 // Posts about a place (rather than something happening) stay on the map for a week instead of a day.
 export const PLACE_KINDS = ['gallery', 'studio', 'museum', 'restaurant', 'club', 'park', 'biz', 'place'];
 export const SPACE_KINDS = ['studio', 'venue', 'gallery', 'rehearsal', 'workshop', 'other'];
@@ -43,7 +43,7 @@ const PRIVATE = ['dev', 'ip', 'goers'];
 // snapshot every few minutes; so is the feed job's bookkeeping.
 const SNAP_EVERY = 10 * M, SNAP_CHARS = 200e3, WRITE_BUDGET = 80e3;
 const HEAT_CELLS = 20000;
-const RETIRED = ['usgs', 'eonet', 'gdacs', 'launch', 'nyc', 'wikidata', 'ticketmaster', 'seatgeek'];
+const RETIRED = ['usgs', 'eonet', 'gdacs', 'launch', 'nyc', 'wikidata'];
 const isUser = (it) => it.src === 'drop' || it.src === 'space';
 // How much one thing adds to its area's all-time popularity: what people post counts most, then real events.
 const heatWeight = (it) => (it.src === 'drop' ? 5 : it.src === 'space' ? 3 : ['bluesky', 'mastodon'].includes(it.src) ? 1 : ['usgs', 'eonet', 'gdacs'].includes(it.src) ? 1 : 3);

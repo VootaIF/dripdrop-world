@@ -7,7 +7,8 @@
 // Nature:  USGS earthquakes, NASA EONET wildfires/storms/volcanoes, GDACS disaster alerts
 // Sky:     the International Space Station's orbit (CelesTrak)
 // Optional with a free key (set in /admin): Ticketmaster, SeatGeek
-import { geoparse, byId, nearest, ART_MARKETS } from '../public/places.js';
+import { geoparse, byId, nearest, CREATIVE_HUBS } from '../public/places.js';
+import { CURATED } from './curated.js';
 import { badContent } from '../public/moderation.js';
 
 const H = 36e5, M = 6e4, D = 864e5;
@@ -83,6 +84,47 @@ export const artKind = (t) => (/(gallery|art|exhibition|exhibit|grand|show) open
           : /exhibit|museum|on view|solo show|group show|retrospective/i.test(t) ? 'exhibition'
             : /new (work|painting|piece|print)|just finished|available now|for sale|oil on|acrylic on|watercolou?r/i.test(t) ? 'newart' : 'art');
 
+/* ------------------------------------------------- music and the stage */
+// Music is art too (Jeffrey, Dec 16 2026): the map is for all creative events. A public post gets on it when it is about
+// art, live music, a festival, the stage or film.
+export const MUSIC = /\b(live music|concert|gig tonight|playing (tonight|live)|live (band|set|show|jazz)|dj set|open mic|jazz (night|club|festival)|music festival|festival line-?up|album release (show|party)|record release show|listening party|symphony|orchestra|philharmonic|opera|recital|chamber music|choir concert|sound ?check|on tour|tour (dates|stop|kicks off)|headlin(ing|er)|residency|songwriters? (night|round)|karaoke night|rave|theat(er|re) (premiere|opening|production|festival)|opening night|ballet|dance performance|contemporary dance|stand-?up (show|night)|comedy (show|night)|improv show|poetry (reading|slam)|spoken word|film (screening|festival|premiere)|screening tonight|short film|art(s)? festival|street festival|fringe festival|carnival|block party)\b/i;
+export const CREATIVE = { test: (t) => ART.test(t) || MUSIC.test(t) };
+export const stageKind = (t) => (/film (screening|festival|premiere)|screening|short film|cinema/i.test(t) ? 'film'
+  : /theat(er|re)|ballet|dance|opening night|stand-?up|comedy|improv|poetry|spoken word/i.test(t) ? 'performance'
+    : /festival|carnival|block party|fringe/i.test(t) ? 'festival' : 'music');
+/** Which section a public post belongs in: the art sections when it is about art, otherwise music, festival, performance or film. */
+export const creativeKind = (t) => (ART.test(t) ? artKind(t) : stageKind(t));
+
+/* ------------------------------------------------- researched events */
+// Real events looked up on organizers' own pages (see src/curated.js): the facts (name, dates, venue), a line in our own
+// words, and a link to the official page. On the map from three weeks before they start until they end.
+const CUR_KINDS = new Set(['exhibition', 'fair', 'opening', 'sculpture', 'talk', 'art', 'livepaint', 'music', 'festival', 'performance', 'film']);
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const dayOf = (iso) => (/^\d{4}-\d{2}-\d{2}$/.test(String(iso)) ? Date.parse(iso + 'T00:00:00Z') : NaN);
+const md = (t) => { const d = new Date(t); return MON[d.getUTCMonth()] + ' ' + d.getUTCDate(); };
+export function curatedWhen(start, end, now) {
+  if (end - start < 24 * H) return (start > now ? '' : 'Today · ') + md(start);
+  if (start <= now) return 'Through ' + md(end);
+  return new Date(start).getUTCMonth() === new Date(end).getUTCMonth() ? md(start) + ' – ' + new Date(end).getUTCDate() : md(start) + ' – ' + md(end);
+}
+export function normCurated(list, now) {
+  const exp6 = Math.ceil((now + 26 * H) / (6 * H)) * 6 * H; // steady for hours at a time, so unchanged events are not re-sent every run
+  return (Array.isArray(list) ? list : []).map((e, i) => {
+    if (!e || !e.id || !CUR_KINDS.has(e.kind)) return null;
+    const start = dayOf(e.start), end = dayOf(e.end);
+    if (!(start <= end)) return null;
+    const over = end + 36 * H; // the last day, with room for every time zone
+    if (over < now || start > now + 21 * 24 * H) return null;
+    const city = String(e.city || '').split(',')[0].trim();
+    const it = item({ id: 'cur:' + e.id, src: 'curated', kind: e.kind, title: e.title, text: e.text, url: e.url, lat: e.lat, lng: e.lng,
+      place: [e.venue, city].filter(Boolean).join(', '), who: '', start: start > now ? start : null, end: over, exp: Math.min(exp6, over) }, now);
+    if (!it || !it.url) return null; // every researched event links to its official page
+    it.ts = now - i * 1000;
+    it.when = curatedWhen(start, end, now);
+    return it;
+  }).filter(Boolean);
+}
+
 /* ---------------------------------------------- Acosta Strong Fine Art */
 // New artwork straight from the gallery's own website (WooCommerce Store API, public, no key). Shown with the gallery's
 // permission (Jeffrey, Dec 16 2026). The spot is 200 Canyon Road; the page snaps it to the gallery's pin on the map.
@@ -142,12 +184,12 @@ export function normBluesky(j, now, hint) {
     if (labels.some((v) => BAD_LABELS.test(v))) return null;
     const at = Date.parse(rec.createdAt || p.indexedAt || '') || now;
     if (now - at > 3 * H || at - now > 10 * M) return null;
-    if (!ART.test(text) || badContent(text)) return null;
+    if (!CREATIVE.test(text) || badContent(text)) return null;
     const pl = geoparse(text, hint);
     if (!pl) return null;
     const handle = a.handle || '', rkey = String(p.uri || '').split('/').pop();
     if (!handle || !rkey) return null;
-    return item({ id: 'bsky:' + rkey, src: 'bluesky', kind: artKind(text), title: text, text, url: `https://bsky.app/profile/${handle}/post/${rkey}`,
+    return item({ id: 'bsky:' + rkey, src: 'bluesky', kind: creativeKind(text), title: text, text, url: `https://bsky.app/profile/${handle}/post/${rkey}`,
       lat: pl.lat + jitter(rkey), lng: pl.lng + jitter(handle), place: pl.n, cc: pl.cc, who: '@' + handle, start: at, exp: at + 3 * H }, now);
   }).filter(Boolean);
 }
@@ -159,10 +201,10 @@ export function normMastodon(list, now, fromCityTag) {
     if (a.noindex === true || a.discoverable === false || (fromCityTag && a.bot)) return null;
     const text = s(strip(st.content), 300), at = Date.parse(st.created_at || '') || now;
     if (text.length < 20 || now - at > 3 * H || badContent(text)) return null;
-    if (!ART.test(text)) return null;
+    if (!CREATIVE.test(text)) return null;
     const pl = geoparse(text);
     if (!pl) return null;
-    return item({ id: 'masto:' + s(st.uri || st.id, 80), src: 'mastodon', kind: artKind(text), title: text, text, url: st.url || st.uri,
+    return item({ id: 'masto:' + s(st.uri || st.id, 80), src: 'mastodon', kind: creativeKind(text), title: text, text, url: st.url || st.uri,
       lat: pl.lat + jitter(st.id), lng: pl.lng + jitter(st.uri), place: pl.n, cc: pl.cc, who: a.acct ? '@' + a.acct : '', start: at, exp: at + 3 * H }, now);
   }).filter(Boolean);
 }
@@ -281,7 +323,7 @@ export function normWikidata(j, now) {
       start: Date.parse((b.s && b.s.value) || '') || null, end: en, exp: Math.min(en + 6 * H, now + 12 * H) }, now);
   }).filter(Boolean);
 }
-const TM_KIND = { Music: 'music', Sports: 'sports', 'Arts & Theatre': 'arts', Film: 'arts' };
+const TM_KIND = { Music: 'music', 'Arts & Theatre': 'performance', Film: 'film' }; // creative events only: sports and the rest are left out
 export function normTicketmaster(j, now) {
   return ((j && j._embedded && j._embedded.events) || []).map((e) => {
     const v = (e._embedded && e._embedded.venues && e._embedded.venues[0]) || {}, loc = v.location || {};
@@ -289,7 +331,8 @@ export function normTicketmaster(j, now) {
     const en = Date.parse((e.dates && e.dates.end && e.dates.end.dateTime) || '') || null;
     const seg = e.classifications && e.classifications[0] && e.classifications[0].segment && e.classifications[0].segment.name;
     const place = [v.name, v.city && v.city.name].filter(Boolean).join(', ');
-    return item({ id: 'tm:' + e.id, src: 'ticketmaster', kind: TM_KIND[seg] || 'event', title: e.name, text: place, url: e.url,
+    if (!TM_KIND[seg]) return null;
+    return item({ id: 'tm:' + e.id, src: 'ticketmaster', kind: TM_KIND[seg], title: e.name, text: place, url: e.url,
       lat: loc.latitude, lng: loc.longitude, place, start: st, end: en, exp: en || (st ? st + 5 * H : now + 12 * H) }, now);
   }).filter(Boolean);
 }
@@ -298,7 +341,8 @@ export function normSeatGeek(j, now) {
   return (j && Array.isArray(j.events) ? j.events : []).map((e) => {
     const v = e.venue || {}, loc = v.location || {}, t = String(e.type || '');
     const st = e.datetime_utc ? Date.parse(e.datetime_utc + 'Z') : null;
-    const kind = t === 'concert' || t === 'music_festival' ? 'music' : SG_SPORT.test(t) ? 'sports' : /theater|broadway|comedy|classical|dance|opera|film/.test(t) ? 'arts' : 'event';
+    const kind = t === 'concert' ? 'music' : t === 'music_festival' ? 'festival' : SG_SPORT.test(t) ? '' : /classical|opera/.test(t) ? 'music' : /film/.test(t) ? 'film' : /theater|broadway|comedy|dance/.test(t) ? 'performance' : '';
+    if (!kind) return null; // creative events only
     const place = [v.name, v.city].filter(Boolean).join(', ');
     return item({ id: 'sg:' + e.id, src: 'seatgeek', kind, title: e.title || e.short_title, text: place, url: e.url,
       lat: loc.lat, lng: loc.lon, place, start: st, exp: st ? st + 5 * H : now + 12 * H }, now);
@@ -315,7 +359,8 @@ export function parseTLE(text) {
 // How often each source runs (the cron fires every minute; a few sources run each time).
 // What runs on a timer in ART DROP (Bluesky runs every minute on top of this). The general-interest sources further up
 // (earthquakes, storms, launches, NYC events, Wikidata, the space station) are no longer scheduled.
-export const SCHEDULE = { acosta: 60 * M, mastodon: 2 * M };
+// Ticketmaster and SeatGeek only run once their free key has been added in /admin.
+export const SCHEDULE = { acosta: 60 * M, curated: 60 * M, mastodon: 2 * M, ticketmaster: 30 * M, seatgeek: 60 * M };
 export const EVENT_QUERIES = ['live music tonight', 'happening now', 'concert tonight', 'show tonight', 'festival today', 'parade today',
   'street fair', 'farmers market', 'art opening tonight', 'gallery opening', 'open mic tonight', 'comedy show tonight', 'dj set tonight',
   'block party', 'night market', 'pop up today', 'protest today', 'rally today', 'march today', 'fireworks tonight', 'power outage',
@@ -334,15 +379,17 @@ export const CITY_ROTATION = ['new-york', 'los-angeles', 'chicago', 'london', 't
   'tokyo', 'osaka', 'seoul', 'taipei', 'hong-kong', 'manila', 'jakarta', 'bangkok', 'sydney', 'melbourne', 'brisbane', 'auckland', 'wellington',
   'sao-paulo', 'rio-de-janeiro', 'buenos-aires', 'santiago', 'bogota', 'lima', 'lagos', 'nairobi', 'johannesburg', 'cape-town', 'cairo',
   'salt-lake-city', 'kansas-city', 'st-louis', 'cleveland', 'columbus', 'tampa', 'orlando', 'charlotte', 'raleigh', 'richmond', 'sacramento'];
-export const MASTO_TAGS = ['art', 'exhibition', 'gallery', 'contemporaryart', 'painting', 'sculpture', 'museum', 'artopening', 'streetart', 'artfair', 'artbasel', 'artweek'];
+export const MASTO_TAGS = ['art', 'exhibition', 'gallery', 'contemporaryart', 'painting', 'sculpture', 'museum', 'artopening', 'streetart', 'artfair', 'artbasel', 'artweek', 'livemusic', 'concert', 'jazz', 'musicfestival', 'theatre', 'filmfestival'];
 export const MASTO_CITY_TAGS = ['nyc', 'london', 'berlin', 'paris', 'tokyo', 'toronto', 'sanfrancisco', 'seattle', 'portland', 'chicago', 'losangeles',
   'amsterdam', 'vienna', 'hamburg', 'munich', 'melbourne', 'sydney', 'montreal', 'vancouver', 'dublin', 'glasgow', 'manchester', 'brooklyn',
   'philadelphia', 'boston', 'austin', 'denver', 'minneapolis', 'barcelona', 'madrid', 'lisbon', 'rome', 'milan', 'copenhagen', 'stockholm', 'oslo',
   'helsinki', 'zurich', 'prague', 'warsaw', 'cologne', 'leipzig', 'brussels', 'auckland', 'wellington', 'oakland', 'atlanta', 'neworleans'];
 
-export const ART_CITY_WORDS = ['gallery', 'art', 'exhibition', 'museum', 'art opening'];
+export const ART_CITY_WORDS = ['gallery', 'live music', 'art', 'concert', 'exhibition', 'music festival', 'museum', 'jazz', 'art opening', 'theatre'];
 export const ART_QUERIES = ['gallery opening', 'art exhibition', 'opening reception', 'new painting', 'art fair', 'museum exhibition', 'sculpture',
   'live painting', 'open studio', 'art walk', 'solo show', 'group show', 'plein air', 'artist talk', 'art auction', 'mural', 'now on view', 'first friday art', 'Art Basel', 'Frieze art fair', 'art week', 'biennale', 'gallery weekend'];
+export const MUSIC_QUERIES = ['live music tonight', 'concert tonight', 'open mic tonight', 'dj set tonight', 'jazz night', 'album release show', 'music festival',
+  'symphony tonight', 'opera tonight', 'film screening tonight', 'poetry reading', 'dance performance', 'opening night theatre', 'comedy show tonight'];
 // New Mexico is home, so it is looked at more often than anywhere else (Jeffrey, Dec 16 2026): one search in every four minutes.
 export const NM_QUERIES = [['Canyon Road gallery', 'santa-fe'], ['Santa Fe art', 'santa-fe'], ['Taos art', 'taos'], ['Santa Fe gallery opening', 'santa-fe'], ['Albuquerque art', 'albuquerque'], ['Santa Fe exhibition', 'santa-fe']];
 /** The searches for this minute: two cities paired with an art word, and one art phrase anywhere (every fourth minute, a New Mexico search instead). */
@@ -350,11 +397,11 @@ export function bskyPlan(minute) {
   const out = [];
   for (const k of [0, 1]) {
     // first a major art market (each comes round about every half hour), then the next city of the whole list
-    const city = byId.get(k ? CITY_ROTATION[minute % CITY_ROTATION.length] : ART_MARKETS[minute % ART_MARKETS.length]);
+    const city = byId.get(k ? CITY_ROTATION[minute % CITY_ROTATION.length] : CREATIVE_HUBS[minute % CREATIVE_HUBS.length]);
     if (city) out.push({ q: city.n + ' ' + ART_CITY_WORDS[(minute + k) % ART_CITY_WORDS.length], hint: city.id, limit: 60 });
   }
   if (minute % 4 === 2) { const [q, hint] = NM_QUERIES[Math.floor(minute / 4) % NM_QUERIES.length]; out.push({ q, hint, limit: 50 }); }
-  else out.push({ q: ART_QUERIES[minute % ART_QUERIES.length], limit: 50 });
+  else { const half = Math.floor(minute / 2); out.push({ q: minute % 2 ? MUSIC_QUERIES[half % MUSIC_QUERIES.length] : ART_QUERIES[half % ART_QUERIES.length], limit: 50 }); } // art one minute, music the next
   return out;
 }
 export function mastoPlan(minute, instances) {
@@ -407,6 +454,7 @@ export const fetchers = {
     if (tle) ctx.iss = { ...tle, ts: ctx.now };
     return [];
   },
+  curated: async (ctx) => normCurated(CURATED, ctx.now),
   async ticketmaster(ctx) {
     const key = ctx.keys.TICKETMASTER_KEY;
     if (!key) return [];

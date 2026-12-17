@@ -17,6 +17,11 @@ const LEGACY = { bengaluru: 'bangalore', 'new-york-city': 'new-york', manhattan:
 export const ART_MARKETS = ['new-york', 'los-angeles', 'san-francisco', 'chicago', 'miami', 'santa-fe', 'london', 'paris', 'basel', 'hong-kong', 'doha',
   'berlin', 'tokyo', 'seoul', 'shanghai', 'beijing', 'mexico-city', 'sao-paulo', 'dubai', 'zurich', 'milan', 'venice', 'madrid', 'brussels', 'singapore',
   'sydney', 'toronto', 'vienna', 'amsterdam', 'cologne', 'taipei', 'mumbai', 'houston', 'dallas', 'washington-dc', 'aspen'].filter((id) => byId.has(id));
+// Music and performance capitals, on top of the art markets. Together they are the creative hubs: always hot zones on the
+// map, always named, and searched more often (Jeffrey, Dec 16 2026: music is art too; all creative events, everywhere).
+export const MUSIC_CITIES = ['nashville', 'austin', 'new-orleans', 'memphis', 'atlanta', 'detroit', 'seattle', 'las-vegas', 'montreal', 'dublin', 'manchester',
+  'barcelona', 'stockholm', 'lagos', 'cape-town', 'rio-de-janeiro', 'buenos-aires', 'melbourne', 'kingston', 'havana'].filter((id) => byId.has(id));
+export const CREATIVE_HUBS = [...new Set([...ART_MARKETS, ...MUSIC_CITIES])];
 export const CONTINENTS = { na: 'North America', sa: 'South America', eu: 'Europe', af: 'Africa', as: 'Asia', oc: 'Oceania', an: 'Antarctica' };
 const CC_CONT = {};
 const put = (k, list) => list.split(' ').forEach((cc) => { CC_CONT[cc] = k; });
