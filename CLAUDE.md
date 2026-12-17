@@ -1,4 +1,4 @@
-# DRIP DROP: notes for Claude
+# ART DROP (formerly DRIP DROP): notes for Claude
 
 Live at https://dripdrop-world.hytillidie.workers.dev. Owner: Jeffrey (Santa Fe, NM). He is not a developer:
 keep explanations plain, make the change, test it, ship it.
@@ -12,17 +12,18 @@ keep explanations plain, make the change, test it, ship it.
 
 ## Before pushing to main
 1. `npm test` (Node 22+; uses node:sqlite) must pass.
-2. `python3 test/e2e.py` must pass (Playwright + Chrome; uses a stand-in globe and preview data).
-3. For visual changes, preview the real 3D globe: push to a branch and open
+2. `python3 test/e2e.py` must pass (Playwright + Chrome; uses a stand-in map and preview data).
+3. For visual changes, preview the real map: push to a branch and open
    `https://raw.githack.com/VootaIF/dripdrop-world/<branch>/public/index.html` (runs in preview mode with sample data).
 
 ## Architecture
 - `src/index.js`: Worker routes (`/live` WebSocket, `/feed.json`, `/admin/api`, legacy `/ws`) + cron every minute
-  (`runFeeds`: Bluesky every run, plus up to 2 due sources from `SCHEDULE`). Durable Object `Hub` wraps `HubCore`.
+  (`runFeeds`: Bluesky every run, plus up to 2 due sources from `SCHEDULE`: Acosta Strong hourly, Mastodon every 2 min). Durable Object `Hub` wraps `HubCore`.
 - `src/hub.js`: all live logic, pure JS (testable). Protocol documented at the top.
 - `src/groups.js`: group chats mixed into HubCore (crews, invite codes, open groups, crew mixers, keep in touch).
 - `src/sources.js`: one normalizer + fetcher per source. Keep cron CPU small (free plan ~10 ms): partial reads,
-  no heavy parsing. Every item: `{id, src, kind, title, text, url, lat, lng, place, who, start, end, exp, ts}`.
+  no heavy parsing. Every item: `{id, src, kind, title, text, url, lat, lng, place, who, start, end, exp, ts}`; gallery artwork adds
+  `img` and `price`, with the artist in `who`.
 - `public/places.js` and `public/moderation.js` are shared by the page and the server (the Worker bundles them).
 - Storage budget: Cloudflare's free plan allows 100,000 rows written a day, and going over takes the whole app
   down until midnight UTC (this happened on Dec 14, 2026). So outside items and the feed job's bookkeeping live in
@@ -32,25 +33,42 @@ keep explanations plain, make the change, test it, ship it.
 - Storage: Durable Object SQLite tables `feed`, `bans2`, `chat`, `inbox`, `meta`, `groups`, `gmsg` in the instance named `earth`.
 
 ## Product rules
-- Anonymous, 18+, text only. Free features only for now (Jeffrey, Dec 14 2026): the globe first, then chat
-  (place chats, 1-on-1, groups), then events by category. Nothing paid is shown anywhere: no VIP, boosts,
-  ticketing or "coming soon" notes. Creative spaces stay, but in the menu, not the dock.
-- Getting in must stay one tap: a single "I'm 18 or older · Enter" button. No checkbox, no sign-up.
-- After entering, people see their own area first (within 100 miles), then the world.
-- Posting is one box and one button. The section is guessed from the text (`guessKind` in `public/app.js`) and can be
-  changed with a tap; time and link sit under "More options". Sections each have their own color (`KIND`).
-  Things happening last 24 hours; posts about a place (restaurant, club, park, business, place) last 7 days.
-- Look: stylized water, not satellite photo. The globe's colors come from the shader in `setupDayNight`
-  (`WATER_GLSL`); the backdrop is the CSS `.sea` layer. Check any change to either on the real globe (step 3 above).
+- The app is **ART DROP** since Dec 16, 2026 (Jeffrey): an art discovery map, starting on Canyon Road in Santa Fe.
+  The address and the Worker keep the old name (`dripdrop-world`). Legal pages say "formerly DRIP DROP".
+- Art first: the page opens straight onto the map with no screen in the way. Near Santa Fe (or when we can't
+  tell) it opens on Canyon Road (`CANYON` in `public/app.js`); elsewhere on the person's own area.
+- Bottom bar: Near me, New art, ＋ Post, Galleries, Canyon Rd. Chat, groups, Meet and creative spaces are in the
+  menu. Stranger matching (Meet) never goes back on the main screen.
+- 18+ is asked once, the first time someone posts, chats, joins a group or uses Meet (`needAdult` in
+  `public/app.js`): one button, "I'm 18 or older · Continue", plus "Not now". No checkbox, no sign-up.
+- Anonymous. People's posts are text only. Pictures come only from a verified gallery's own site with the
+  owner's permission: today only Acosta Strong Fine Art (`fetchers.acosta` in `src/sources.js`, the public
+  WooCommerce listing, hourly), always with artist, price and a link back. Sold pieces are skipped.
+- Outside posts (Bluesky, Mastodon) are kept only when they are about art (`ART` in `src/sources.js`).
+- Posting is one box and one button. The section is guessed from the text (`guessKind`) and can be changed with a
+  tap; time and link sit under "More options". Colors (`KIND`): gold = new art, purple = opening, blue =
+  exhibition, red = live painting, white = gallery. Things happening last 24 hours; posts about a place
+  (`PLACE_KINDS`: gallery, studio, museum and the older place kinds) last 7 days.
+- Nothing paid is shown anywhere: no VIP, boosts, ticketing, memberships or "coming soon" notes.
+- The map is MapLibre GL (globe projection) on OpenFreeMap's `dark` style, recoloured to navy in `styleMap()`;
+  our own layers are added in `addLayers()` (3D buildings from zoom 14, gallery and museum dots from the map's
+  `poi` data, heat glow, item dots, city labels). Keep it minimal: few colors, thin roads, quiet labels. The
+  OpenStreetMap credit must stay visible. Check any change to the look on the real map (step 3 above); the tests
+  use a stand-in map (`test/fake/map-stub.js`) that cannot show what tiles really look like.
+- Gallery dots come from OpenStreetMap, so they can be missing or wrong; "Galleries" lists what is in view and
+  builds a walking route (Google Maps link, up to 5 stops).
+- Saved artwork lives on the device only (`dd.saved`). No accounts, no collector profiles yet.
 - Style rules (Dec 14 2026 polish): use the tokens in `:root` of `public/index.html` (`--fs-*` type scale, `--r-*` corners,
   `--ease` with `--t-fast/med/slow`, `--water` for anything primary, `--ctl` for plain controls, dark navy `--glass`).
   Nothing people tap is under 44 px; no text under 12 px. The `.boot` help box stays plain CSS on purpose.
 - Speed rules: no `backdrop-filter` on small always-visible pieces (only big cards, and never under `html.lite`);
-  animate only transform and opacity; `draw()` rebuilds a globe layer only when its signature changed; the globe pauses
-  behind full-screen panels on phones; slow phones switch themselves to `html.lite` (`watchFrames`).
-- Heat map (labelled "Busiest" in the app) has two modes: "now" (what is on the globe) and "all time" (a running count per 1-degree square kept by
+  animate only transform and opacity; `draw()` pushes data to a map layer only when its signature changed.
+- Heat map (labelled "Busiest" in the app) has two modes: "now" (what is on the map) and "all time" (a running count per 1-degree square kept by
   the server in `heat`, saved inside the 10-minute snapshot; counting began Dec 15, 2026 UTC).
-- Money comes later (Jeffrey, Dec 14 2026): promoted events that glow hotter, premium, a per-ticket fee. Build none
-  of it until he asks; anything paid must be labeled as promoted.
+- Not built yet, from Jeffrey's ART DROP notes (build only when he asks): art walks by taste, time and budget; art
+  passport with QR stamps; collector accounts and alerts; gallery dashboards; other galleries' artwork (each
+  needs the owner's permission); "open now"; other cities.
+- Money comes later (Jeffrey, Dec 14 2026): promoted events and galleries, premium, a per-ticket fee, gallery
+  plans. Build none of it until he asks; anything paid must be labeled as promoted.
 - Third-party posts: excerpts only, link to the original, expire in 3 hours, respect opt-outs
   (Bluesky `!no-unauthenticated`, Mastodon `noindex`/`discoverable: false`).

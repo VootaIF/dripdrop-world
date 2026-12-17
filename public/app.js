@@ -1,12 +1,15 @@
-// DRIP DROP: the page. A live 3D Earth (globe.gl) with everything happening right now, plus place chats,
-// strangers to meet, drops and creative spaces. Talks to the server over one WebSocket (/live) and loads
-// the current globe from /feed.json. Add ?demo to the address to run on sample data with no server.
+// ART DROP: the page. A live map of the art world (MapLibre GL on OpenFreeMap tiles): a globe that zooms down to streets
+// and 3D buildings, with galleries, new artwork, openings and posts on it. Starts on Canyon Road in Santa Fe.
+// Talks to the server over one WebSocket (/live) and loads what is on the map from /feed.json.
+// Add ?demo to the address to run on sample data with no server.
 import { byId, nearest, miles, roomsAt, legacyRoom, eventRoom, CONTINENTS, flag } from './places.js';
 import { checkText, okLink } from './moderation.js';
 
 const H = 36e5, M = 6e4, D = 864e5;
-const TEX = 'https://cdn.jsdelivr.net/npm/three-globe/example/img/';
-const SAT_JS = 'https://cdn.jsdelivr.net/npm/satellite.js@5.0.0/dist/satellite.min.js';
+const MAP_STYLE = 'https://tiles.openfreemap.org/styles/dark';
+// The flagship: Canyon Road, Santa Fe. HOME is the founding gallery at the start of the road.
+const CANYON = { lat: 35.6817, lng: -105.9262, zoom: 15.3, name: 'Canyon Road', radius: 0.6 };
+const SANTA_FE = { lat: 35.687, lng: -105.938 };
 const params = new URLSearchParams(location.search);
 const DEMO = params.has('demo') || /githack\.com$/.test(location.hostname);
 const $ = (id) => document.getElementById(id);
@@ -33,6 +36,7 @@ const listGet = (k) => { try { return JSON.parse(store.get(k) || '[]'); } catch 
 const mine = new Set(listGet('dd.mine'));
 const going = new Set(listGet('dd.going'));
 const hiddenItems = new Set(listGet('dd.hidden'));
+const saved = new Set(listGet('dd.saved'));
 const saveSet = (k, set, max = 300) => store.set(k, JSON.stringify([...set].slice(-max)));
 
 /* ------------------------------------------------------------- kinds */
@@ -42,36 +46,35 @@ const KIND = {
   flood: K('Flood', '🌊', '#5fa8ff', 'nature'), volcano: K('Volcano', '🌋', '#ff4f7b', 'nature'), ice: K('Ice', '🧊', '#d6f8ff', 'nature'),
   nature: K('Nature', '🌍', '#9be7a8', 'nature'), weather: K('Weather', '🌨️', '#9fd4ff', 'people'), news: K('News', '📣', '#ff8a8a', 'people'),
   post: K('Post', '💬', '#a6f7ff', 'people'), ask: K('Question', '❓', '#c3b5ff', 'people'),
-  music: K('Music', '🎵', '#ff7ad9', 'events'), arts: K('Arts', '🎨', '#ffd166', 'events'), art: K('Art', '🎨', '#ffd166', 'events'),
+  // the art world: gold = new artwork, purple = opening, blue = exhibition, red = an artist at work, white = a gallery
+  artwork: K('New art', '🖼️', '#ffd166', 'art'), newart: K('New art', '🖼️', '#ffd166', 'art'), opening: K('Opening', '🥂', '#c59bff', 'art'),
+  exhibition: K('Exhibition', '🏛️', '#6fb6ff', 'art'), livepaint: K('Live painting', '🎨', '#ff6b6b', 'art'), sculpture: K('Sculpture', '🗿', '#7dffcf', 'art'),
+  talk: K('Artist talk', '🎤', '#ff9fd6', 'art'), fair: K('Fair or auction', '🎪', '#ffa56b', 'art'), museum: K('Museum', '🏛️', '#9fd4ff', 'places'),
+  music: K('Music', '🎵', '#ff7ad9', 'events'), arts: K('Art', '🎨', '#ffe08a', 'art'), art: K('Art', '🎨', '#ffe08a', 'art'),
   sports: K('Sports', '🏟️', '#7dffcf', 'events'), party: K('Party', '🎉', '#ff9f43', 'events'), market: K('Market', '🛍️', '#ffe08a', 'events'),
   food: K('Food', '🍜', '#ffb38a', 'events'), event: K('Event', '📍', '#5fe3ff', 'events'), launch: K('Launch', '🚀', '#ffffff', 'events'),
   hang: K('Hangout', '🛋️', '#7dd3ff', 'events'),
-  studio: K('Studio', '🎨', '#ffd166', 'spaces'), venue: K('Venue', '🎤', '#ff7ad9', 'spaces'), gallery: K('Gallery', '🖼️', '#ffe08a', 'spaces'),
+  studio: K('Studio', '🏠', '#ffe9b8', 'spaces'), venue: K('Venue', '🎤', '#ff7ad9', 'spaces'), gallery: K('Gallery', '📍', '#ffffff', 'spaces'),
   restaurant: K('Restaurant', '🍽️', '#ffa56b', 'places'), club: K('Club or bar', '🪩', '#d48bff', 'places'), park: K('Park or outdoors', '🌳', '#8ef58e', 'places'),
   biz: K('Business', '🏪', '#ffd84d', 'places'), place: K('Place', '📌', '#6fb6ff', 'places'),
   rehearsal: K('Rehearsal room', '🥁', '#7dffcf', 'spaces'), workshop: K('Workshop', '🛠️', '#ffb38a', 'spaces'), other: K('Space', '🏠', '#5fe3ff', 'spaces'),
 };
 const kindOf = (it) => KIND[it.kind] || KIND.event;
 const SRC = { bluesky: 'Bluesky', mastodon: 'Mastodon', usgs: 'USGS', eonet: 'NASA EONET', gdacs: 'GDACS', launch: 'Launch Library 2', nyc: 'NYC Open Data',
-  wikidata: 'Wikidata', ticketmaster: 'Ticketmaster', seatgeek: 'SeatGeek', drop: 'DRIP DROP', space: 'DRIP DROP' };
-// The sections people can post in. The first group is things happening (24 hours); the PLACE ones are spots worth knowing (7 days).
-const DROP_KINDS = [['event', '📍 Event'], ['party', '🎉 Party'], ['music', '🎵 Music'], ['art', '🎨 Art'], ['sports', '🏟️ Sports'], ['food', '🍜 Food'],
-  ['market', '🛍️ Market'], ['hang', '🛋️ Hangout'], ['nature', '🌿 Nature'], ['restaurant', '🍽️ Restaurant'], ['club', '🪩 Club or bar'], ['park', '🌳 Park'],
-  ['biz', '🏪 Business'], ['place', '📌 Place'], ['ask', '❓ Question']];
-const PLACE_KINDS = new Set(['restaurant', 'club', 'park', 'biz', 'place']);
+  wikidata: 'Wikidata', ticketmaster: 'Ticketmaster', seatgeek: 'SeatGeek', acosta: 'Acosta Strong Fine Art', drop: 'ART DROP', space: 'ART DROP' };
+// The sections people can post in. Things happening stay 24 hours; the PLACE ones (a gallery, a studio) stay 7 days.
+const DROP_KINDS = [['newart', '🖼️ New art'], ['opening', '🥂 Opening'], ['exhibition', '🏛️ Exhibition'], ['livepaint', '🎨 Live painting'], ['sculpture', '🗿 Sculpture'],
+  ['talk', '🎤 Artist talk'], ['fair', '🎪 Fair or auction'], ['gallery', '📍 Gallery'], ['studio', '🏠 Studio'], ['event', '📅 Event'], ['ask', '❓ Question']];
+const PLACE_KINDS = new Set(['gallery', 'studio', 'museum', 'restaurant', 'club', 'park', 'biz', 'place']);
 /** Guess the section from what someone typed, so posting is one box and one button. They can still tap another section. */
 function guessKind(t) {
   t = t.toLowerCase();
   const T = [['ask', /\?\s*$|^(anyone|does anybody|where can|who knows|what's|whats|is there)\b/],
-    ['music', /concert|live music|\bband\b|\bdj\b|\bgig\b|open mic|karaoke|\bset\b|festival|\bshow\b/], ['party', /party|rave|kickback|birthday|celebrat/],
-    ['art', /gallery|exhibit|\bart\b|opening night|museum|theat(er|re)|comedy|film|screening|poetry/], ['sports', /\bgame\b|match|\brace\b|marathon|tournament|pickup|stadium|\bgym\b/],
-    ['market', /market|flea|bazaar|pop[- ]?up|yard sale|garage sale|craft fair/],
-    ['restaurant', /restaurant|diner|cafe|café|coffee shop|taqueria|pizzeria|bakery|best (tacos|pizza|burgers?|ramen|sushi|bbq|coffee)|menu\b/],
-    ['food', /food truck|cookout|bbq|potluck|brunch|tacos|pizza|free food|tasting/],
-    ['club', /\b(club|bar|pub|brewery|lounge|speakeasy|tavern|cantina|happy hour)\b/], ['park', /\b(park|trail|hike|hiking|beach|lake|river|campground|playground|garden|overlook|skate ?park)\b/],
-    ['nature', /sunset|sunrise|snow|storm|rainbow|wildlife|aurora|meteor|bloom|wildflower|\belk\b|\bdeer\b|\bbear\b|eagle/],
-    ['biz', /\b(shop|store|sale|grand opening|now open|hiring|salon|barber|studio|boutique|repair)\b/],
-    ['place', /\b(venue|hall|plaza|library|church|community center)\b/], ['hang', /hang ?out|chill|meet ?up|game night|study group/]];
+    ['opening', /opening|reception|vernissage|first friday|art walk|opens (tonight|today|friday|saturday)/], ['livepaint', /live paint|painting (live|outside|in person)|plein air|demo\b|demonstration|at the easel/],
+    ['talk', /artist talk|lecture|panel|book signing|in conversation/], ['fair', /auction|art fair|art market|draw sale|biennial/],
+    ['sculpture', /sculpt|bronze|ceramic|pottery|carving|installation/], ['exhibition', /exhibit|on view|solo show|group show|retrospective|museum/],
+    ['newart', /new (painting|piece|work|print|arrival)|just (arrived|finished|hung)|oil on|acrylic on|watercolou?r|for sale|available/],
+    ['studio', /\bstudio\b|workshop|open studio/], ['gallery', /\bgallery\b|galleries/]];
   for (const [k, rx] of T) if (rx.test(t)) return k;
   return 'event';
 }
@@ -81,35 +84,29 @@ const groupOf = (it) => (it.src === 'space' ? 'spaces' : it.src === 'drop' ? 'dr
 // The category chips. Each one is a plain test on an item, so adding a category is one line here and one chip in index.html.
 const FILTERS = {
   all: () => true,
-  events: (it) => it.src !== 'space' && (it._g === 'events' || EVENTY.has(it.kind)),
-  music: (it) => it.kind === 'music',
-  arts: (it) => it.src !== 'space' && (it.kind === 'arts' || it.kind === 'art'),
-  sports: (it) => it.kind === 'sports',
-  food: (it) => it.kind === 'food' || it.kind === 'market' || it.kind === 'restaurant',
-  night: (it) => it.kind === 'club' || it.kind === 'party',
-  parks: (it) => it.kind === 'park' || (it.src === 'drop' && it.kind === 'nature'),
-  biz: (it) => it.kind === 'biz',
+  newart: (it) => it.kind === 'artwork' || it.kind === 'newart',
+  openings: (it) => it.kind === 'opening',
+  shows: (it) => it.kind === 'exhibition' || it.kind === 'fair' || it.kind === 'talk',
+  live: (it) => it.kind === 'livepaint',
+  sculpture: (it) => it.kind === 'sculpture',
   places: (it) => PLACE_KINDS.has(it.kind) || it.src === 'space',
-  news: (it) => it.kind === 'news' || it.kind === 'weather',
-  nature: (it) => kindOf(it).group === 'nature' && it.src !== 'drop',
-  people: (it) => it.kind === 'post' || it.kind === 'ask',
+  people: (it) => it.src === 'bluesky' || it.src === 'mastodon',
   drops: (it) => it.src === 'drop',
+  saved: (it) => saved.has(it.id),
   spaces: (it) => it.src === 'space',
 };
-const CHIP_IDS = { all: 'cAll', events: 'cEvents', music: 'cMusic', arts: 'cArts', sports: 'cSports', food: 'cFood', night: 'cNight', parks: 'cParks', biz: 'cBiz', places: 'cPlaces',
-  news: 'cNews', nature: 'cNature', people: 'cPeople', drops: 'cDrops' };
-const WEIGHT = (it) => (it.src === 'drop' ? 5 : it.src === 'space' ? 2 : it.kind === 'quake' ? (it.mag >= 4.5 ? 3 : it.mag >= 3 ? 1.2 : 0.5)
-  : it._g === 'events' ? 2.5 : it._g === 'nature' ? 1.8 : it.kind === 'news' ? 1.5 : 1);
+const CHIP_IDS = { all: 'cAll', newart: 'cNewart', openings: 'cOpenings', shows: 'cShows', live: 'cLive', sculpture: 'cSculpture', places: 'cPlaces', people: 'cPeople', drops: 'cDrops', saved: 'cSaved' };
+const WEIGHT = (it) => (it.src === 'drop' ? 5 : it.kind === 'artwork' ? 3 : it.src === 'space' ? 2 : it.kind === 'opening' || it.kind === 'livepaint' ? 2.5 : it.kind === 'exhibition' || it.kind === 'fair' ? 2 : 1);
 const hexRgb = (h) => { const n = parseInt(h.slice(1), 16); return `${(n >> 16) & 255},${(n >> 8) & 255},${n & 255}`; };
 
 /* -------------------------------------------------------------- state */
 const S = {
   items: new Map(), feedTs: 0, me: null, myId: null, stats: { people: 0, searching: 0, cells: [], rooms: [] }, roomN: new Map(),
-  filter: 'all', ws: null, live: false, retry: 0, banned: false, view: { lat: 25, lng: -40, altitude: 2.4 },
+  filter: 'all', ws: null, live: false, retry: 0, banned: false, view: { lat: 30, lng: -100, altitude: 2.2, zoom: 1.8 }, gal: [], homeAt: null, wantGal: false,
   sel: null, tier: 0, shown: 40, item: null, room: null, hidden: new Set(), menuFor: null,
   meet: 'idle', meetMode: 'any', partner: null, picking: null, dropAt: null, spaceAt: null, dropKind: 'event', spaceKind: 'studio',
   dropWhen: 'now', dropAuto: true, heat: [], heatSince: 0, heatMax: 1, heatMode: 'now', contactKind: 'feedback', spaceFilter: 'all', recent: [], arcs: [], taps: [], tickQ: [], tickI: 0, hydrated: false,
-  feedTries: 0, entered: false, areaShown: false,
+  feedTries: 0, entered: true, areaShown: false,
 };
 
 /* -------------------------------------------------------------- small UI */
@@ -151,8 +148,8 @@ function roomTitle(key) {
   return key;
 }
 function share(title, url) {
-  const text = `${title} · DRIP DROP: watch the whole planet live`;
-  if (navigator.share) { navigator.share({ title: 'DRIP DROP', text, url }).catch(() => {}); return; }
+  const text = `${title} · ART DROP: discover art, explore galleries`;
+  if (navigator.share) { navigator.share({ title: 'ART DROP', text, url }).catch(() => {}); return; }
   if (navigator.clipboard) { navigator.clipboard.writeText(url).then(() => toast('Link copied! Paste it in a text, email or post.'), () => {}); return; }
   window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`, '_blank', 'noopener');
 }
@@ -169,285 +166,193 @@ function sunAt(t = Date.now()) {
 }
 const isNight = (lat, lng) => { const s = sunAt(); return miles(lat, lng, s.lat, s.lng) > 6250; }; // > ~90° from the sun
 
-/* -------------------------------------------------------------- globe */
-let globe = null, mat = null, sunUniform = null, pointBucket = -1, globeStarted = false;
-const g = (name, ...a) => { if (globe && typeof globe[name] === 'function') globe[name](...a); };
+/* ---------------------------------------------------------------- map */
+// MapLibre GL on OpenFreeMap vector tiles (OpenStreetMap data, no key): a globe when zoomed out, streets and 3D
+// buildings when zoomed in. Everything of ours sits on top as a few data layers.
+let map = null, mapReady = false, globeStarted = false;
+const layersData = { items: [], heat: [], labels: [] }; // what the map was last given; tests read this
+// "altitude" is the unit the rest of the page thinks in: 2.5 = the whole Earth, 0.9 = a region, 0.05 = a street.
+const zoomOf = (alt) => 1.3 + Math.log2(2.5 / Math.max(alt, 0.004)) * 2.5;
+const altOf = (zoom) => 2.5 / 2 ** ((zoom - 1.3) / 2.5);
+const milesPerPx = (lat, zoom) => 24901 * Math.cos(lat * Math.PI / 180) / (512 * 2 ** zoom);
+const fc = (features) => ({ type: 'FeatureCollection', features });
+const pt = (lat, lng, properties) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [lng, lat] }, properties });
 function webglOk() { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } }
 
 function initGlobe() {
-  if (typeof window.Globe !== 'function' || !webglOk()) return fallbackList();
+  const ML = window.maplibregl;
+  if (!ML || typeof ML.Map !== 'function' || !webglOk()) return fallbackList();
   try {
     const el = $('globe');
-    globe = new window.Globe(el, { animateIn: true, rendererConfig: { antialias: true, alpha: true, powerPreference: 'high-performance' } });
-    earlyTex = [loadImg(TEX + 'earth-night.jpg'), loadImg(TEX + 'earth-water.png')]; // start now, not after the photo has arrived
-    g('globeImageUrl', TEX + 'earth-blue-marble.jpg'); if (!LITE()) g('bumpImageUrl', TEX + 'earth-topology.png'); g('backgroundColor', 'rgba(0,0,0,0)'); // the page's water shows through
-    g('showAtmosphere', true); g('atmosphereColor', '#7df0ff'); g('atmosphereAltitude', 0.22);
-    g('width', innerWidth); g('height', innerHeight);
-    g('enablePointerInteraction', false);
-    g('pointsData', []); g('pointLat', 'lat'); g('pointLng', 'lng'); g('pointColor', pointColor); g('pointAltitude', (it) => (it.src === 'drop' ? 0.014 : 0.006));
-    g('pointRadius', pointRadius); g('pointResolution', 6); g('pointsMerge', true); g('pointsTransitionDuration', 0);
-    g('hexBinPointsData', []); g('hexBinPointLat', 'lat'); g('hexBinPointLng', 'lng'); g('hexBinPointWeight', 'w'); g('hexBinResolution', 3); g('hexMargin', 0.22);
-    g('hexAltitude', (d) => (S.heatMode === 'all' ? Math.min(0.2, 0.012 + Math.sqrt(d.sumWeight) * 0.014) : Math.min(0.11, 0.005 + Math.sqrt(d.sumWeight) * 0.0062))); g('hexTopColor', (d) => heat(d.sumWeight, 0.92));
-    g('hexSideColor', (d) => heat(d.sumWeight, 0.32)); g('hexBinMerge', true); g('hexTransitionDuration', 0);
-    g('ringsData', []); g('ringLat', 'lat'); g('ringLng', 'lng'); g('ringColor', (r) => (t) => `rgba(${r.rgb},${((1 - t) * r.o).toFixed(3)})`);
-    g('ringMaxRadius', 'r'); g('ringPropagationSpeed', 's'); g('ringRepeatPeriod', 'p'); g('ringAltitude', 0.004); g('ringResolution', 32);
-    g('labelsData', []); g('labelLat', 'lat'); g('labelLng', 'lng'); g('labelText', 'text'); g('labelSize', 'size'); g('labelDotRadius', 0.26);
-    g('labelColor', () => 'rgba(255,255,255,0.96)'); g('labelResolution', 2); g('labelAltitude', 0.013);
-    g('arcsData', []); g('arcStartLat', (d) => d.a[0]); g('arcStartLng', (d) => d.a[1]); g('arcEndLat', (d) => d.b[0]); g('arcEndLng', (d) => d.b[1]);
-    g('arcColor', () => ['rgba(125,255,207,0.15)', 'rgba(125,255,207,1)', 'rgba(95,227,255,0.15)']); g('arcDashLength', 0.5); g('arcDashGap', 1.1);
-    g('arcDashAnimateTime', 1500); g('arcStroke', 0.7); g('arcAltitudeAutoScale', 0.45); g('arcsTransitionDuration', 0);
-    g('htmlElementsData', []); g('htmlLat', 'lat'); g('htmlLng', 'lng'); g('htmlAltitude', 'alt'); g('htmlElement', (d) => d.el);
-    const c = globe.controls();
-    c.autoRotate = !STILL; c.autoRotateSpeed = 0.32; c.enableDamping = true;
-    try { globe.renderer().setPixelRatio(Math.min(devicePixelRatio || 1, LITE() ? 1.5 : 2)); } catch { /* fine */ }
-    g('pointOfView', { lat: 22, lng: -40, altitude: 2.5 });
-    let shownGlobe = false;
-    const show = () => { if (!shownGlobe) { shownGlobe = true; el.classList.add('ready'); } };
-    const reveal = () => { requestAnimationFrame(() => requestAnimationFrame(show)); setTimeout(show, 500); }; // the timer covers a tab opened in the background
-    g('onGlobeReady', () => { setTimeout(() => setupDayNight().then(reveal, reveal), 50); setTimeout(reveal, 3000); });
-    setTimeout(reveal, 8000); // whatever happens, never leave the globe hidden
-    if (typeof globe.onZoom === 'function') globe.onZoom((pov) => onView(pov));
-    else setInterval(() => onView(globe.pointOfView()), 600);
+    map = new ML.Map({ container: el, style: MAP_STYLE, center: [S.view.lng, S.view.lat], zoom: zoomOf(S.view.altitude), minZoom: 0.8, maxZoom: 19, maxPitch: 70,
+      attributionControl: { compact: true }, fadeDuration: 150 });
+    map.on('style.load', styleMap);
+    map.on('load', () => { mapReady = true; el.classList.add('ready'); addLayers(); onMove(); draw(true); });
+    map.on('move', onMove);
+    map.on('moveend', () => { onMove(); draw(); });
+    map.on('idle', refreshGalleries);
+    map.on('click', onMapClick);
+    map.on('dragstart', idle); map.on('zoomstart', idle);
+    map.on('error', (e) => console.warn('map', e && e.error && e.error.message));
+    setTimeout(() => el.classList.add('ready'), 6000); // whatever happens, never leave the map hidden
     let sizeT = 0;
-    addEventListener('resize', () => { clearTimeout(sizeT); sizeT = setTimeout(fitGlobe, 150); });
-    wireTaps(el);
+    addEventListener('resize', () => { clearTimeout(sizeT); sizeT = setTimeout(() => { try { map.resize(); } catch { /* fine */ } }, 150); });
   } catch (err) {
-    console.warn('Globe failed, showing a list instead', err);
-    globe = null;
+    console.warn('Map failed, showing a list instead', err);
+    map = null;
     fallbackList();
   }
 }
-function heat(w, a) {
-  const t = clamp(Math.log2(1 + w) / 6, 0, 1);
-  const stops = [[95, 227, 255], [125, 255, 207], [255, 255, 255], [255, 138, 122]];
-  const x = t * (stops.length - 1), i = Math.min(stops.length - 2, Math.floor(x)), f = x - i;
-  const c = stops[i].map((v, j) => Math.round(v + (stops[i + 1][j] - v) * f));
-  return `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+/** The minimal look: deep navy land, blue water, quiet streets and soft labels, on a globe. */
+function styleMap() {
+  try { map.setProjection({ type: 'globe' }); } catch { /* an old library draws it flat */ }
+  const paint = (id, prop, v) => { try { if (map.getLayer(id)) map.setPaintProperty(id, prop, v); } catch { /* leave the stock colour */ } };
+  paint('background', 'background-color', '#0b1a28');
+  paint('water', 'fill-color', '#123a5e');
+  let layers = [];
+  try { layers = map.getStyle().layers || []; } catch { layers = []; }
+  for (const l of layers) {
+    if (l.type === 'symbol') { paint(l.id, 'text-color', /country|state|city/.test(l.id) ? '#c9dbe9' : '#8fa8bb'); paint(l.id, 'text-halo-color', '#07121c'); paint(l.id, 'text-halo-width', 1.2); }
+    else if (l.type === 'line' && l['source-layer'] === 'transportation') paint(l.id, 'line-color', /motorway/.test(l.id) ? '#3a607d' : /major/.test(l.id) ? '#2e4c63' : /rail/.test(l.id) ? '#22384a' : '#24394c');
+    else if (l.type === 'line' && l['source-layer'] === 'boundary') paint(l.id, 'line-color', '#3d5a72');
+    else if (l.type === 'line' && l['source-layer'] === 'waterway') paint(l.id, 'line-color', '#123a5e');
+    else if (l.type === 'fill' && l['source-layer'] === 'building') paint(l.id, 'fill-color', '#15293a');
+    else if (l.type === 'fill' && /park|wood/.test(l.id)) paint(l.id, 'fill-color', '#0e2430');
+    else if (l.type === 'fill' && /residential/.test(l.id)) paint(l.id, 'fill-color', '#0d1e2d');
+    else if (l.type === 'fill' && /glacier|ice/.test(l.id)) paint(l.id, 'fill-color', '#1b3346');
+  }
+  try { map.setSky({ 'sky-color': '#06121d', 'horizon-color': '#1a4a70', 'fog-color': '#06121d', 'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 0.9, 5, 0.6, 8, 0] }); } catch { /* no glow on old libraries */ }
 }
-const BUCKET_SIZE = [1.3, 0.85, 0.5, 0.3];
-const bucketOf = (alt) => (alt > 1.8 ? 0 : alt > 0.9 ? 1 : alt > 0.45 ? 2 : 3);
-function pointRadius(it) {
-  const s = BUCKET_SIZE[bucketOf(S.view.altitude)];
-  const base = it.src === 'drop' ? 0.42 : it.src === 'space' ? 0.36 : it.kind === 'quake' ? 0.1 + (it.mag || 2) * 0.06 : it._g === 'events' ? 0.26 : it._g === 'nature' ? 0.26 : 0.17;
-  return base * s;
+const GAL_FILTER = ['in', ['get', 'class'], ['literal', ['art_gallery', 'museum']]];
+/** Our layers: 3D buildings, galleries and museums read from the map's own data, the heat glow, and a dot for each thing. */
+function addLayers() {
+  let style = { sources: {}, layers: [] };
+  try { style = map.getStyle(); } catch { /* keep the empty one */ }
+  const src = Object.keys(style.sources || {}).find((k) => style.sources[k].type === 'vector');
+  const firstLabel = ((style.layers || []).find((l) => l.type === 'symbol') || {}).id;
+  const font = ((style.layers || []).map((l) => l.layout && l.layout['text-font']).find(Boolean)) || ['Noto Sans Regular'];
+  const add = (layer, before) => { try { map.addLayer(layer, before); } catch (e) { console.warn('layer', layer.id, e && e.message); } };
+  const byZoom = (a, b, c) => ['interpolate', ['linear'], ['zoom'], 1, ['*', a, ['get', 'r']], 6, ['*', b, ['get', 'r']], 15, ['*', c, ['get', 'r']]];
+  if (src) {
+    add({ id: 'dd-buildings', type: 'fill-extrusion', source: src, 'source-layer': 'building', minzoom: 14,
+      paint: { 'fill-extrusion-color': '#1d3a52', 'fill-extrusion-opacity': 0.82, 'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
+        'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 14, 0, 15.5, ['coalesce', ['get', 'render_height'], 5]] } }, firstLabel);
+    add({ id: 'dd-gal', type: 'circle', source: src, 'source-layer': 'poi', minzoom: 12, filter: GAL_FILTER,
+      paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 2.5, 16, 6.5], 'circle-color': ['match', ['get', 'class'], 'museum', '#9fd4ff', '#ffffff'],
+        'circle-stroke-color': '#ffd166', 'circle-stroke-width': 1.6 } });
+    add({ id: 'dd-gal-name', type: 'symbol', source: src, 'source-layer': 'poi', minzoom: 14.5, filter: GAL_FILTER,
+      layout: { 'text-field': ['get', 'name'], 'text-font': font, 'text-size': 12, 'text-offset': [0, 0.9], 'text-anchor': 'top', 'text-max-width': 9, 'text-optional': true },
+      paint: { 'text-color': '#ffe9b8', 'text-halo-color': '#07121c', 'text-halo-width': 1.4 } });
+  }
+  try {
+    map.addSource('dd-heat', { type: 'geojson', data: fc([]) });
+    map.addSource('dd-items', { type: 'geojson', data: fc([]) });
+    map.addSource('dd-labels', { type: 'geojson', data: fc([]) });
+  } catch (e) { console.warn('sources', e && e.message); }
+  add({ id: 'dd-heat', type: 'circle', source: 'dd-heat', maxzoom: 11.5,
+    paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, ['*', 7, ['get', 's']], 6, ['*', 30, ['get', 's']], 11, ['*', 70, ['get', 's']]],
+      'circle-color': ['interpolate', ['linear'], ['get', 't'], 0, '#5fe3ff', 0.4, '#7dffcf', 0.7, '#ffffff', 1, '#ff8a7a'],
+      'circle-opacity': ['interpolate', ['linear'], ['zoom'], 1, 0.32, 8, 0.2, 11.5, 0], 'circle-blur': 0.85 } });
+  add({ id: 'dd-glow', type: 'circle', source: 'dd-items', paint: { 'circle-radius': byZoom(1.4, 2.4, 3.4), 'circle-color': ['get', 'c'], 'circle-opacity': 0.16, 'circle-blur': 1 } });
+  add({ id: 'dd-dots', type: 'circle', source: 'dd-items', layout: { 'circle-sort-key': ['get', 'r'] },
+    paint: { 'circle-radius': byZoom(0.55, 1, 1.7), 'circle-color': ['case', ['get', 'sel'], '#ffffff', ['get', 'c']],
+      'circle-stroke-color': 'rgba(255,255,255,0.9)', 'circle-stroke-width': ['case', ['get', 'big'], 1.4, 0.4] } });
+  add({ id: 'dd-labels', type: 'symbol', source: 'dd-labels', maxzoom: 9,
+    layout: { 'text-field': ['get', 'text'], 'text-font': font, 'text-size': ['get', 'size'], 'text-offset': [0, 0.8], 'text-anchor': 'top', 'text-optional': true },
+    paint: { 'text-color': '#ffe9b8', 'text-halo-color': '#07121c', 'text-halo-width': 1.4 } });
 }
-function pointColor(it) { return it.id === (S.item && S.item.id) ? '#ffffff' : kindOf(it).color; }
+function dotOf(it) {
+  const r = it.kind === 'artwork' ? 6.5 : it.src === 'drop' ? 6 : it.src === 'space' ? 5 : it.src === 'bluesky' || it.src === 'mastodon' ? 3.6 : 4.5;
+  return pt(it.lat, it.lng, { id: it.id, c: kindOf(it).color, r, big: r >= 5, sel: !!(S.item && S.item.id === it.id) });
+}
+function heat01(w) { return clamp(Math.log2(1 + w) / 6, 0, 1); }
 
-let earlyTex = [];
-/** One picture from the CDN, decoded off the main thread; null if it can't load, so the globe still works without it. */
-function loadImg(url) {
-  return new Promise((res) => {
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => (img.decode ? img.decode().then(() => res(img), () => res(img)) : res(img));
-    img.onerror = () => res(null);
-    img.src = url;
-  });
-}
-/** Picture to texture. Phones get at most a 2048-wide copy: a quarter of the memory and upload time. */
-function toTex(img, Tex, like) {
-  if (!img) return null;
-  try {
-    let src = img;
-    const max = innerWidth < 900 ? 2048 : 4096;
-    if (img.naturalWidth > max) {
-      src = document.createElement('canvas');
-      src.width = max; src.height = Math.round(max * img.naturalHeight / img.naturalWidth);
-      src.getContext('2d').drawImage(img, 0, 0, src.width, src.height);
-    }
-    const t = new Tex(src); if ('colorSpace' in like) t.colorSpace = like.colorSpace; t.needsUpdate = true; return t;
-  } catch { return null; }
-}
-/** The water look. The satellite photo is only used to tell land from sea and for relief; the colors are ours:
- *  a pool-blue ocean with slow moving light on it, glassy teal land with a glowing shoreline, and real day and night
- *  (city lights on the dark side, where the sun really is right now). */
-const WATER_GLSL = `
-  {
-    vec3 ddN = normalize(vWorldN);
-    vec3 ddPhoto = diffuseColor.rgb;
-    float ddLum = dot(ddPhoto, vec3(0.299, 0.587, 0.114));
-    float ddByColor = smoothstep(0.0, 0.02, ddPhoto.b - max(ddPhoto.r, ddPhoto.g) * 1.05);
-    float ddW = mix(ddByColor, texture2D(waterMap, vUvN).r, ddHasMask);
-    float ddR1 = sin(ddN.x * 56.0 + ddTime * 0.55 + sin(ddN.y * 43.0 - ddTime * 0.35) * 1.9);
-    float ddR2 = sin(ddN.z * 51.0 - ddTime * 0.45 + sin(ddN.x * 39.0 + ddTime * 0.30) * 1.9);
-    float ddR3 = sin(ddN.y * 63.0 + ddTime * 0.40 + sin(ddN.z * 35.0 - ddTime * 0.25) * 1.9);
-    float ddC = clamp((ddR1 * ddR2 + ddR2 * ddR3 + ddR3 * ddR1) / 3.0 * 0.5 + 0.5, 0.0, 1.0);
-    float ddCaustic = ddC * ddC * ddC;
-    float ddSwell = 0.5 + 0.5 * sin(ddN.y * 6.0 + ddTime * 0.12 + ddN.x * 3.0);
-    vec3 ddSea = mix(vec3(0.002, 0.023, 0.139), vec3(0.005, 0.156, 0.578), clamp(ddSwell * 0.6 + ddLum * 2.0, 0.0, 1.0));
-    ddSea += ddCaustic * vec3(0.10, 0.45, 0.55) * 0.4;
-    vec3 ddLand = mix(vec3(0.019, 0.305, 0.376), vec3(0.188, 0.680, 0.644), smoothstep(0.02, 0.35, ddLum));
-    float ddCoast = 1.0 - abs(ddW * 2.0 - 1.0);
-    vec3 ddCol = mix(ddLand, ddSea, ddW) + ddCoast * vec3(0.30, 0.80, 0.90) * 0.3;
-    ddNight = 1.0 - smoothstep(-0.2, 0.08, dot(ddN, sunDir));
-    diffuseColor.rgb = ddCol * mix(1.0, 0.28, ddNight);
-  }`;
-async function setupDayNight() {
-  try {
-    mat = globe.globeMaterial();
-    if (!mat || !mat.map || mat.userData.dd) return;
-    mat.userData.dd = true;
-    const V3 = globe.camera().position.constructor, Tex = mat.map.constructor;
-    const [nightImg, waterImg] = await Promise.all(earlyTex);
-    const night = toTex(nightImg, Tex, mat.map), water = toTex(waterImg, Tex, mat.map);
-    const blank = () => { const c = document.createElement('canvas'); c.width = c.height = 1; c.getContext('2d').fillRect(0, 0, 1, 1); const t = new Tex(c); t.needsUpdate = true; return t; };
-    sunUniform = { value: new V3(1, 0, 0) };
-    const time = { value: 0 };
-    mat.onBeforeCompile = (shader) => {
-      shader.uniforms.nightMap = { value: night || blank() };
-      shader.uniforms.waterMap = { value: water || blank() };
-      shader.uniforms.ddHasMask = { value: water ? 1 : 0 };
-      shader.uniforms.ddTime = time;
-      shader.uniforms.sunDir = sunUniform;
-      // World-space surface direction vs. the sun's direction: no camera math involved.
-      shader.vertexShader = 'varying vec2 vUvN;\nvarying vec3 vWorldN;\n' + shader.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n  vUvN = uv;\n  vWorldN = normalize(mat3(modelMatrix) * normal);');
-      shader.fragmentShader = 'uniform sampler2D nightMap;\nuniform sampler2D waterMap;\nuniform vec3 sunDir;\nuniform float ddTime;\nuniform float ddHasMask;\nvarying vec2 vUvN;\nvarying vec3 vWorldN;\nfloat ddNight = 0.0;\n' + shader.fragmentShader
-        .replace('#include <map_fragment>', '#include <map_fragment>\n' + WATER_GLSL)
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += texture2D(nightMap, vUvN).rgb * vec3(1.0, 0.93, 0.78) * ddNight * 1.5;');
-    };
-    try { // a soft glint where the light hits open water
-      if (water && mat.specular && 'shininess' in mat) { mat.specularMap = water; mat.specular.set(0x2f6f8f); mat.shininess = 24; }
-    } catch { /* plain water is fine */ }
-    mat.needsUpdate = true;
-    setTimeout(watchFrames, 4000);
-    updateSun();
-    setInterval(updateSun, 60e3);
-    const still = matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const flow = () => { time.value = (performance.now() / 1000) % 3600; if (!still) requestAnimationFrame(flow); };
-    flow();
-  } catch (e) { console.warn('water look off', e); }
-}
-function applyLite() {
-  if (!globe) return;
-  try {
-    globe.renderer().setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
-    g('width', innerWidth); g('height', innerHeight);
-    const m = globe.globeMaterial();
-    if (m && m.bumpMap) { m.bumpMap = null; m.needsUpdate = true; }
-  } catch { /* fine */ }
-}
-/** Time real frames once the globe is up. If this phone keeps missing them, switch to the light look (a little less sharp,
- *  no blur, still backdrop) and remember it for two days. */
-function watchFrames() {
-  if (LITE()) return;
-  let last = 0, n = 0, slow = 0;
-  const step = (t) => {
-    if (document.visibilityState !== 'visible' || globePaused) last = 0;
-    else { if (last) { n++; if (t - last > 25) slow++; } last = t; }
-    if (n < 300) return requestAnimationFrame(step);
-    if (slow > 75) { document.documentElement.classList.add('lite'); store.set('dd.lite', String(Date.now())); applyLite(); }
-  };
-  requestAnimationFrame(step);
-}
-function updateSun() {
-  if (!sunUniform || !globe) return;
-  const s = sunAt(), p = globe.getCoords(s.lat, s.lng, 0), n = Math.hypot(p.x, p.y, p.z) || 1;
-  sunUniform.value.set(p.x / n, p.y / n, p.z / n);
-}
-
-function wireTaps(el) {
-  const ptrs = new Map();
-  let down = null, multi = false;
-  el.addEventListener('pointerdown', (e) => {
-    ptrs.set(e.pointerId, 1);
-    if (ptrs.size > 1) multi = true;
-    if (ptrs.size === 1) { down = { x: e.clientX, y: e.clientY, t: performance.now() }; multi = false; }
-    idle();
-  }, { passive: true });
-  const up = (e) => {
-    ptrs.delete(e.pointerId);
-    if (!down || ptrs.size) return;
-    const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y), dt = performance.now() - down.t, wasMulti = multi;
-    down = null;
-    if (wasMulti || moved > 9 || dt > 650 || e.type === 'pointercancel') return;
-    const c = globe && globe.toGlobeCoords(e.clientX, e.clientY);
-    if (c) tapAt(c.lat, c.lng);
-  };
-  el.addEventListener('pointerup', up, { passive: true });
-  el.addEventListener('pointercancel', up, { passive: true });
-  el.addEventListener('wheel', idle, { passive: true });
-}
 let idleT;
-function idle() {
-  const c = globe && globe.controls();
-  if (c) c.autoRotate = false;
-  if (store.get('dd.tap') || (!globe && globeStarted)) $('hint').classList.add('gone');
-  clearTimeout(idleT);
-  idleT = setTimeout(() => { if (c && !document.body.classList.contains('sheet-open') && !document.querySelector('.panel.show')) c.autoRotate = !STILL; }, 45e3);
+function idle() { if (store.get('dd.tap') || (!map && globeStarted)) $('hint').classList.add('gone'); }
+function onMove() {
+  if (!map) return;
+  const c = map.getCenter(), z = map.getZoom();
+  S.view = { lat: c.lat, lng: c.lng, zoom: z, altitude: altOf(z) };
 }
-function tapAt(lat, lng) {
+function onMapClick(e) {
+  const { lat, lng } = e.lngLat, z = map.getZoom();
+  if (S.picking) return tapAt(lat, lng);
+  let hits = [];
+  try { hits = map.queryRenderedFeatures([[e.point.x - 11, e.point.y - 11], [e.point.x + 11, e.point.y + 11]], { layers: ['dd-dots', 'dd-gal'].filter((l) => map.getLayer(l)) }); } catch { hits = []; }
+  const dots = hits.filter((f) => f.layer.id === 'dd-dots'), gal = hits.find((f) => f.layer.id === 'dd-gal');
+  if (gal && z >= 13) { markTap(lat, lng); return openGallery(galOf(gal)); }
+  if (dots.length === 1 && z >= 9) { const it = S.items.get(dots[0].properties.id); if (it) { markTap(it.lat, it.lng); return openItem(it); } }
+  if (dots.length > 1 && z >= 9) { const [x, y] = dots[0].geometry.coordinates; return tapAt(y, x, { exact: true, radius: Math.max(0.05, milesPerPx(y, z) * 30) }); } // a stack of things on one spot
+  tapAt(lat, lng);
+}
+function markTap(lat, lng) {
   store.set('dd.tap', '1'); $('hint').classList.add('gone');
   S.taps.push({ lat, lng, until: Date.now() + 1400 });
   drawRings();
+}
+function tapAt(lat, lng, opts) {
+  markTap(lat, lng);
   if (S.picking) {
     const p = nearest(lat, lng, 150), label = p ? 'Near ' + p.n : `${lat.toFixed(2)}°, ${lng.toFixed(2)}°`;
     if (S.picking === 'drop') { S.dropAt = { lat, lng, label }; openDrop(true); } else if (S.picking === 'group') { S.gAt = { lat, lng, label }; openGroupForm(S.gEdit, true); } else { S.spaceAt = { lat, lng, label }; openSpaceForm(true); }
     S.picking = null;
     return;
   }
-  openPlace(lat, lng);
+  openPlace(lat, lng, opts);
 }
-let zoomT = 0, zoomWait = false, lastAlt = 0;
-function onView(pov) {
-  if (!pov) return;
-  const b = bucketOf(pov.altitude);
-  S.view = pov;
-  // dot sizes change with zoom: rebuild them once the pinch or fly-to has settled, not in the middle of it
-  const moving = Math.abs(pov.altitude - lastAlt) > 0.002;
-  lastAlt = pov.altitude;
-  if (b !== pointBucket) { pointBucket = b; zoomWait = true; }
-  if (zoomWait && (moving || !zoomT)) { clearTimeout(zoomT); zoomT = setTimeout(() => { zoomT = 0; zoomWait = false; draw(true); }, 180); }
+/** Room for the card: on a phone the bottom half is covered, so the spot is centred in the part still showing. */
+const cardPad = () => (innerWidth < 900 && document.body.classList.contains('sheet-open') ? { top: 150, bottom: Math.round(innerHeight * 0.52), left: 0, right: 0 } : { top: 0, bottom: 0, left: 0, right: 0 });
+function flyTo(lat, lng, altitude, ms = 1100) { flyZoom(lat, lng, zoomOf(altitude ?? Math.min(S.view.altitude, 1.4)), { ms }); }
+function flyZoom(lat, lng, zoom, o = {}) {
+  if (!map) return;
+  idle();
+  try { map.flyTo({ center: [lng, lat], zoom, pitch: o.pitch ?? (zoom >= 14.5 ? 50 : 0), bearing: o.bearing ?? 0, duration: STILL ? 0 : o.ms ?? 1400, padding: cardPad(), essential: true }); } catch (e) { console.warn('fly', e && e.message); }
 }
-function flyTo(lat, lng, altitude, ms = 1100) { if (globe) { idle(); g('pointOfView', { lat, lng, altitude: altitude ?? Math.min(S.view.altitude, 1.4) }, ms); } }
 
-let drawQueued = false, drawForced = false, drawT = 0, lastHeavy = -1e9, lastSlow = -1e9, itemsRev = 0, itemsGrew = false;
+let drawQueued = false, drawForced = false, drawT = 0, lastHeavy = -1e9, itemsRev = 0;
 const shown = { pts: '', heat: '', lbl: '' };
-/** Redraw the globe layers. A layer is rebuilt only when what it shows changed. New things show within 2.5 s; changes that are
- *  only things expiring or people coming and going wait up to 30 s; anything the person does is immediate. */
+/** Send the map its data. A layer is only re-sent when what it shows changed; new things show within 2.5 s. */
 function draw(force) {
   if (force) drawForced = true;
   if (drawQueued) return;
   drawQueued = true;
   requestAnimationFrame(() => {
     drawQueued = false;
-    if (!globe) { if (globeStarted) renderFallback(); return; }
-    if (globePaused) return; // hidden behind a full-screen panel; it redraws on resume
+    if (!map) { if (globeStarted) renderFallback(); return; }
+    if (!mapReady) return;
     const now = performance.now(), forced = drawForced;
     if (!forced && now - lastHeavy < 2500) { clearTimeout(drawT); drawT = setTimeout(() => draw(), 2500 - (now - lastHeavy)); return; }
     drawForced = false; lastHeavy = now;
-    const slowOk = forced || now - lastSlow > 30000, far = S.view.altitude > 1.15;
     const base = `${itemsRev}|${S.filter}|${hiddenItems.size}`;
-    const ptsSig = `${base}|${bucketOf(S.view.altitude)}|${S.item ? S.item.id : ''}`;
-    const heatSig = S.heatMode === 'all' ? `all|${S.heatRev}|${S.view.altitude > 0.5}` : far ? `now|${base}` : 'off';
-    const doPts = ptsSig !== shown.pts && (slowOk || itemsGrew);
-    const doHeat = heatSig !== shown.heat && (slowOk || heatSig === 'off');
-    if ((ptsSig !== shown.pts && !doPts) || (heatSig !== shown.heat && !doHeat)) { clearTimeout(drawT); drawT = setTimeout(() => draw(), 30100 - (now - lastSlow)); }
-    if (doPts || doHeat || slowOk) {
-      const vis = visible();
-      if (doPts) { shown.pts = ptsSig; itemsGrew = false; g('pointsData', vis.length > 2600 ? vis.slice(0, 2600) : vis); }
-      if (doHeat) {
-        shown.heat = heatSig;
-        let heatPts = [];
-        if (S.heatMode === 'all') { // all time: every area's running total, whatever section is picked
-          if (S.view.altitude > 0.5) heatPts = S.heat.map(([lat, lng, n]) => ({ lat, lng, w: 1 + 62 * n / S.heatMax }));
-        } else if (far) {
-          heatPts = vis.map((it) => ({ lat: it.lat, lng: it.lng, w: WEIGHT(it) }));
-          for (const [lat, lng, n] of S.stats.cells) heatPts.push({ lat, lng, w: 3 * n });
-        }
-        g('hexBinPointsData', heatPts);
+    const ptsSig = `${base}|${S.item ? S.item.id : ''}`;
+    const heatSig = S.heatMode === 'all' ? `all|${S.heatRev}` : `now|${base}|${S.stats.cells.length}`;
+    const set = (id, feats) => { try { const s = map.getSource(id); if (s) s.setData(fc(feats)); } catch (e) { console.warn('data', id, e && e.message); } };
+    let vis = null;
+    if (ptsSig !== shown.pts) { shown.pts = ptsSig; vis = visible(); layersData.items = vis.slice(0, 4000).map(dotOf); set('dd-items', layersData.items); }
+    if (heatSig !== shown.heat) {
+      shown.heat = heatSig;
+      const cells = new Map(); // one soft glow per 1-degree square, not one per thing
+      if (S.heatMode === 'all') for (const [lat, lng, n] of S.heat) cells.set(lat + ',' + lng, [lat, lng, 1 + 62 * n / S.heatMax]);
+      else {
+        const bump = (lat, lng, w) => { const k = Math.round(lat) + ',' + Math.round(lng), c = cells.get(k) || [0, 0, 0]; c[0] += lat * w; c[1] += lng * w; c[2] += w; cells.set(k, c); };
+        for (const it of vis || visible()) bump(it.lat, it.lng, WEIGHT(it));
+        for (const [lat, lng, n] of S.stats.cells) bump(lat, lng, 3 * n);
+        for (const c of cells.values()) { c[0] /= c[2]; c[1] /= c[2]; }
       }
-      if (slowOk) {
-        lastSlow = now;
-        const kept = [], gap = far ? 260 : S.view.altitude > 0.6 ? 70 : 25;
-        for (const h of hotPlaces(vis)) {
-          if (kept.length >= (far ? 12 : 18)) break;
-          if (kept.some((k) => miles(k.p.lat, k.p.lng, h.p.lat, h.p.lng) < gap)) continue; // no labels on top of each other
-          kept.push(h);
-        }
-        const labels = kept.map((h) => ({ lat: h.p.lat, lng: h.p.lng, text: `${h.p.n} ${h.n}`, size: clamp(0.55 + Math.log2(h.n + 1) * 0.16, 0.6, 1.25) * (far ? 1 : 0.55) }));
-        const lblSig = labels.map((l) => l.text + '@' + l.size.toFixed(2)).join('|');
-        if (lblSig !== shown.lbl) { shown.lbl = lblSig; g('labelsData', labels); }
-      }
+      layersData.heat = [...cells.values()].map(([lat, lng, w]) => pt(lat, lng, { t: heat01(w), s: 0.7 + heat01(w) * (S.heatMode === 'all' ? 1.3 : 0.9) }));
+      set('dd-heat', layersData.heat);
+    }
+    const kept = [];
+    for (const h of hotPlaces(vis || visible())) {
+      if (kept.length >= 14) break;
+      if (kept.some((k) => miles(k.p.lat, k.p.lng, h.p.lat, h.p.lng) < 180)) continue; // no labels on top of each other
+      kept.push(h);
+    }
+    const lblSig = kept.map((h) => h.p.id + ':' + h.n).join('|');
+    if (lblSig !== shown.lbl) {
+      shown.lbl = lblSig;
+      layersData.labels = kept.map((h) => pt(h.p.lat, h.p.lng, { text: `${h.p.n} · ${h.n}`, size: Math.round(clamp(11 + Math.log2(h.n + 1) * 1.6, 11, 17)) }));
+      set('dd-labels', layersData.labels);
     }
     drawRings();
   });
@@ -463,58 +368,58 @@ function hotPlaces(vis) {
   for (const [lat, lng, n] of S.stats.cells) { const p = nearest(lat, lng, 120); if (!p) continue; const h = m.get(p.id) || { p, n: 0, w: 0 }; h.w += 4 * n; m.set(p.id, h); }
   return [...m.values()].filter((h) => h.p && h.n > 0).sort((a, b) => b.w - a.w);
 }
-const ringObj = new Map();
-let ringKey = '';
-function ring(k, lat, lng, r, s, p, rgb, o) { let x = ringObj.get(k); if (!x) ringObj.set(k, x = { k, lat, lng, r, s, p, rgb, o }); return x; }
-/** Ripples: new things, people's posts, taps and the picked spot. The same ripple keeps its object, so it keeps flowing instead of restarting. */
+/** Ripples: a few of the newest things, people's posts, taps and the picked spot. Each is one small page element pinned to the map. */
+const ripples = new Map();
 function drawRings() {
-  if (!globe) return;
-  const now = Date.now(), rings = [];
-  S.recent = S.recent.filter((r) => now - r.at < 90e3);
-  for (const r of S.recent.slice(-16)) { const it = S.items.get(r.id); if (it) rings.push(ring('n' + it.id, it.lat, it.lng, 4, 2.6, 1700, hexRgb(kindOf(it).color), 0.95)); }
+  const ML = window.maplibregl;
+  if (!map || !ML || typeof ML.Marker !== 'function') return;
+  const now = Date.now(), want = new Map();
+  S.recent = S.recent.filter((r) => now - r.at < 60e3);
+  for (const r of S.recent.slice(-8)) { const it = S.items.get(r.id); if (it) want.set('n' + it.id, [it.lat, it.lng, 'new', kindOf(it).color]); }
   let n = 0;
-  for (const it of S.items.values()) if (it.src === 'drop' && n++ < 30 && !hiddenItems.has(it.id)) rings.push(ring('d' + it.id, it.lat, it.lng, 2.4, 1.1, 2600, '95,227,255', 0.85));
+  for (const it of S.items.values()) if (it.src === 'drop' && n++ < 10 && !hiddenItems.has(it.id)) want.set('d' + it.id, [it.lat, it.lng, 'slow', '#5fe3ff']);
   S.taps = S.taps.filter((t) => t.until > now);
-  for (const t of S.taps) rings.push(ring('t' + t.until + t.lat, t.lat, t.lng, 5, 4, 700, '255,255,255', 1));
-  if (S.sel) rings.push(ring('s' + S.sel.lat + ',' + S.sel.lng, S.sel.lat, S.sel.lng, 3, 1.4, 1400, '255,255,255', 0.7));
-  const key = rings.map((x) => x.k).join(' ');
-  if (key === ringKey) return; // same ripples as last time: leave them running
-  ringKey = key;
-  const keep = new Set(rings.map((x) => x.k));
-  for (const k of ringObj.keys()) if (!keep.has(k)) ringObj.delete(k);
-  g('ringsData', rings);
+  for (const t of S.taps) want.set('t' + t.until + t.lat, [t.lat, t.lng, 'tap', '#ffffff']);
+  if (S.sel) want.set('s' + S.sel.lat + ',' + S.sel.lng, [S.sel.lat, S.sel.lng, 'slow', '#ffffff']);
+  for (const [k, m] of ripples) if (!want.has(k)) { try { m.remove(); } catch { /* gone already */ } ripples.delete(k); }
+  for (const [k, [lat, lng, cls, color]] of want) {
+    if (ripples.has(k)) continue;
+    const el = document.createElement('div');
+    el.className = 'rip ' + cls; el.style.setProperty('--c', color);
+    try { ripples.set(k, new ML.Marker({ element: el }).setLngLat([lng, lat]).addTo(map)); } catch { /* the dot is still there */ }
+  }
 }
-setInterval(() => {
-  const now = Date.now();
-  const before = S.arcs.length;
-  S.arcs = S.arcs.filter((a) => a.until > now);
-  if (before !== S.arcs.length) g('arcsData', S.arcs);
-  if (S.taps.length || S.recent.some((r) => now - r.at > 90e3)) drawRings();
-}, 1000);
+setInterval(() => { if (S.taps.length || S.recent.length) drawRings(); }, 1000);
 
-/* ------------------------------------------------- the space station */
-let issTle = null, issEl = null, satLoading = false;
-function setupISS(tle) {
-  if (!tle || !tle.l1 || !globe || DEMO) return;
-  issTle = tle;
-  if (window.satellite || satLoading) return;
-  satLoading = true;
-  const s = document.createElement('script');
-  s.src = SAT_JS; s.async = true; s.onload = moveISS;
-  document.head.appendChild(s);
+/* ------------------------------------------ galleries, read from the map */
+// Galleries and museums come from the map's own data (OpenStreetMap), so they are there for every city in the world
+// once you zoom in. Nothing is stored on our side.
+const galOf = (f) => ({ name: (f.properties && f.properties.name) || 'Gallery', cls: f.properties && f.properties.class, lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0] });
+function galleriesInView() {
+  if (!map || !mapReady || map.getZoom() < 12.3 || !map.getLayer('dd-gal')) return [];
+  let feats = [];
+  try { feats = map.queryRenderedFeatures({ layers: ['dd-gal'] }); } catch { feats = []; }
+  const seen = new Set(), out = [], c = map.getCenter();
+  for (const f of feats) {
+    if (!f.geometry || f.geometry.type !== 'Point' || !f.properties || !f.properties.name) continue;
+    const g = galOf(f), k = g.name + '|' + g.lat.toFixed(4) + '|' + g.lng.toFixed(4);
+    if (seen.has(k)) continue;
+    seen.add(k); g.d = miles(c.lat, c.lng, g.lat, g.lng); out.push(g);
+  }
+  return out.sort((a, b) => a.d - b.d);
 }
-function moveISS() {
-  if (!window.satellite || !issTle || !globe) return;
-  try {
-    const sat = window.satellite, rec = sat.twoline2satrec(issTle.l1, issTle.l2), now = new Date();
-    const pv = sat.propagate(rec, now);
-    if (!pv || !pv.position) return;
-    const gd = sat.eciToGeodetic(pv.position, sat.gstime(now));
-    if (!issEl) { issEl = document.createElement('div'); issEl.className = 'iss'; issEl.innerHTML = '<i></i>ISS'; }
-    g('htmlElementsData', [{ lat: sat.degreesLat(gd.latitude), lng: sat.degreesLong(gd.longitude), alt: gd.height / 6371, el: issEl }]);
-  } catch (e) { console.warn('iss', e); }
+function refreshGalleries() {
+  S.gal = galleriesInView();
+  // The gallery's artwork is pinned where the map says the gallery is.
+  const home = S.gal.find((g) => /acosta\s*strong/i.test(g.name));
+  if (home && !(S.homeAt && S.homeAt.lat === home.lat && S.homeAt.lng === home.lng)) {
+    S.homeAt = { lat: home.lat, lng: home.lng };
+    for (const it of S.items.values()) if (it.src === 'acosta') { it.lat = home.lat; it.lng = home.lng; }
+    itemsRev++; draw(true);
+  }
+  if ($('galSheet').classList.contains('show')) renderGalleries();
+  if (S.wantGal && S.gal.length) { S.wantGal = false; openGalleries(); }
 }
-setInterval(moveISS, 2000);
 
 /* ------------------------------------------------- the list (no WebGL) */
 function fallbackList() {
@@ -543,8 +448,9 @@ function addItems(list, live) {
     if (!raw || !raw.id || typeof raw.lat !== 'number') continue;
     const old = S.items.get(raw.id);
     const it = { ...raw, _g: groupOf(raw), _p: old ? old._p : (nearest(raw.lat, raw.lng, 150) || {}).id };
+    if (it.src === 'acosta' && S.homeAt) { it.lat = S.homeAt.lat; it.lng = S.homeAt.lng; }
     S.items.set(it.id, it);
-    if (!old) { itemsRev++; itemsGrew = true; } else if (old.lat !== it.lat || old.lng !== it.lng || old.kind !== it.kind || old.mag !== it.mag) itemsRev++;
+    if (!old) itemsRev++; else if (old.lat !== it.lat || old.lng !== it.lng || old.kind !== it.kind || old.mag !== it.mag) itemsRev++;
     if (live && !old && S.hydrated) {
       S.recent.push({ id: it.id, at: now });
       S.tickQ.unshift(it.id);
@@ -569,8 +475,8 @@ function counts() {
   for (const k in CHIP_IDS) {
     const el = $(CHIP_IDS[k]);
     el.textContent = c[k] ? nf.format(c[k]) : '';
-    // a category with nothing in it right now stays out of the way (All and Drops always show)
-    el.parentNode.hidden = !c[k] && k !== 'all' && k !== 'drops' && S.filter !== k;
+    // a category with nothing in it right now stays out of the way (All and New art always show)
+    el.parentNode.hidden = !c[k] && k !== 'all' && k !== 'newart' && S.filter !== k;
   }
   liveText();
 }
@@ -592,9 +498,8 @@ $('heatBtn').onclick = () => {
   $('heatBtn').setAttribute('aria-pressed', all);
   $('heatBtn').textContent = all ? '🔥 Busiest: all time' : '🔥 Busiest: now';
   const since = S.heatSince ? new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(S.heatSince) : '';
-  toast(all ? `Where the most has happened${since ? ' since ' + since : ''}. The brighter and taller, the more popular.` : 'Showing what is happening right now.');
-  g('hexBinResolution', all ? 2 : 3); g('hexMargin', all ? 0.12 : 0.22); // all time: bigger, bolder tiles
-  if (all && S.view.altitude < 1.6) flyTo(S.view.lat, S.view.lng, 2.2);
+  toast(all ? `Where the most has happened${since ? ' since ' + since : ''}. The brighter the glow, the busier the place.` : 'Showing what is happening right now.');
+  if (S.view.zoom > 8) flyZoom(S.view.lat, S.view.lng, 5, { pitch: 0 }); // the glow is for the wide view
   draw(true);
 };
 async function loadFeed() {
@@ -609,9 +514,8 @@ async function loadFeed() {
     // the newest things go first on the ticker, and a few ripple in so the world looks awake from the start
     const newest = [...S.items.values()].sort((a, b) => (b.start || b.ts) - (a.start || a.ts)).filter((it) => it.src !== 'space' && (it.start || it.ts) <= Date.now() + 5 * M);
     S.tickQ = newest.slice(0, 60).map((it) => it.id);
-    newest.slice(0, 12).forEach((it, i) => setTimeout(() => { S.recent.push({ id: it.id, at: Date.now() }); drawRings(); }, 600 + i * 450));
+    newest.slice(0, 6).forEach((it, i) => setTimeout(() => { S.recent.push({ id: it.id, at: Date.now() }); drawRings(); }, 600 + i * 450));
     tick(true);
-    if (j.iss) { S.iss = j.iss; setupISS(j.iss); }
     deepLinkItem();
     if (!S.items.size && !DEMO) setTimeout(loadFeed, 5000); // the server had nothing yet: ask again shortly
   } catch (e) { console.warn('feed', e); setTimeout(loadFeed, S.feedTries++ < 5 ? 3000 : 10000); }
@@ -632,10 +536,12 @@ function tick(now) {
   }, now ? 0 : 300);
 }
 setInterval(() => tick(false), 4500);
-$('ticker').onclick = () => { const it = S.items.get($('tickText').dataset.id); if (it) { flyTo(it.lat, it.lng, 1.1); openItem(it); } };
+$('ticker').onclick = () => { const it = S.items.get($('tickText').dataset.id); if (it) showItem(it); };
+/** Go to a thing on the map and open its card. */
+function showItem(it) { openItem(it); flyZoom(it.lat, it.lng, it.kind === 'artwork' || it.src === 'drop' ? Math.max(S.view.zoom || 0, 15) : Math.max(S.view.zoom || 0, 9)); }
 
 /* --------------------------------------------------------- sheets/panels */
-const SHEETS = ['placeSheet', 'itemSheet', 'dropSheet', 'spaceSheet', 'contactSheet', 'gNewSheet', 'gMembersSheet'];
+const SHEETS = ['placeSheet', 'itemSheet', 'dropSheet', 'spaceSheet', 'contactSheet', 'gNewSheet', 'gMembersSheet', 'galSheet', 'artSheet'];
 function showSheet(id) {
   S.picking = null; document.body.classList.remove('picking'); // opening any card ends "tap the globe to choose the spot"
   for (const s of SHEETS) if (s !== id && !(id === 'itemSheet' && s === 'placeSheet')) $(s).classList.remove('show');
@@ -651,17 +557,8 @@ function closeSheet(id) {
   if (!SHEETS.some((s) => $(s).classList.contains('show'))) document.body.classList.remove('sheet-open');
   document.body.classList.toggle('picking', !!S.picking); // keeps the "tap the globe" note up until they tap
 }
-let globePaused = false, pauseT = 0;
-/** On a phone a full-screen panel hides the globe completely, so stop drawing it until the panel closes. */
-function setGlobePaused() {
-  const want = innerWidth < 900 && !!document.querySelector('.panel.show');
-  clearTimeout(pauseT);
-  if (want) { pauseT = setTimeout(() => { globePaused = true; g('pauseAnimation'); }, 400); return; } // after the slide-in
-  if (globePaused) { globePaused = false; g('resumeAnimation'); fitGlobe(); draw(true); }
-}
-function fitGlobe() { if (globe && !globePaused) { g('width', innerWidth); g('height', innerHeight); } }
-function showPanel(id) { $(id).classList.add('show'); guardBack(); idle(); setGlobePaused(); }
-function hidePanel(id) { $(id).classList.remove('show'); setGlobePaused(); }
+function showPanel(id) { $(id).classList.add('show'); guardBack(); idle(); }
+function hidePanel(id) { $(id).classList.remove('show'); }
 document.querySelectorAll('[data-close]').forEach((b) => { b.onclick = () => closeSheet(b.dataset.close); });
 /** Close whatever is on top. Used by the Esc key and by the phone's Back button or back swipe. */
 function closeTop() {
@@ -672,7 +569,7 @@ function closeTop() {
   else for (const [p, b] of [['gchat', 'gcBack'], ['chat', 'chBack'], ['meet', 'mBack'], ['groups', 'grBack'], ['spaces', 'spBack'], ['docs', 'docBack']]) if ($(p).classList.contains('show')) { $(b).click(); break; }
 }
 const anyOpen = () => !!document.querySelector('.sheet.show, .panel.show') || !$('actions').hidden || !$('gMenu').hidden;
-// One extra step in the browser's history while something is open, so Back closes it instead of leaving DRIP DROP.
+// One extra step in the browser's history while something is open, so Back closes it instead of leaving the app.
 function guardBack() { try { if (!(history.state && history.state.dd)) history.pushState({ dd: 1 }, ''); } catch { /* fine without it */ } }
 addEventListener('keydown', (e) => { if (e.key === 'Escape') closeTop(); });
 addEventListener('popstate', () => { if (!anyOpen()) return; closeTop(); if (anyOpen()) guardBack(); });
@@ -680,17 +577,19 @@ addEventListener('popstate', () => { if (!anyOpen()) return; closeTop(); if (any
 /* ---------------------------------------------------------- place card */
 function openPlace(lat, lng, opts = {}) {
   const alt = S.view.altitude || 2.4;
-  const radius = opts.radius || clamp(alt * 380, 30, 450);
+  // how far "here" reaches: about a third of what is on screen (a block when zoomed in, a region when zoomed out)
+  const radius = opts.radius || clamp(milesPerPx(lat, S.view.zoom ?? zoomOf(alt)) * Math.min(innerWidth, innerHeight) * 0.35, 0.05, 450);
   const p = nearest(lat, lng, radius + 60);
   const snap = p && !opts.exact && miles(lat, lng, p.lat, p.lng) < radius;
   const c = snap ? { lat: p.lat, lng: p.lng } : { lat, lng };
   const rooms = roomsAt(c.lat, c.lng);
-  S.sel = { ...c, p: snap || opts.exact ? p : nearest(lat, lng, 120), radius, rooms, title: opts.title, wide: radius > 120 && !opts.exact };
+  S.sel = { ...c, p: snap || opts.exact ? p : nearest(lat, lng, 120), radius, rooms, title: opts.title, poi: opts.poi || null, wide: radius > 120 && !opts.exact };
   S.tier = Math.max(0, rooms.findIndex((r) => r.tier === 'City'));
   S.shown = 40;
+  $('pChat').open = false;
   renderPlace();
   showSheet('placeSheet');
-  if (!opts.noFly) flyTo(c.lat, c.lng, Math.min(alt, 1.7));
+  if (!opts.noFly) flyZoom(c.lat, c.lng, opts.zoom ?? Math.max(S.view.zoom ?? 2, 3.2), { pitch: opts.pitch });
   drawRings();
 }
 function placeItems() {
@@ -700,18 +599,22 @@ function placeItems() {
     const d = miles(s.lat, s.lng, it.lat, it.lng);
     if (d <= s.radius) out.push([it, d]);
   }
-  const score = ([it]) => (it.src === 'drop' ? 0 : it.src === 'space' ? 2e13 : 1e13) + (it.start && it.start > now - H && it.src !== 'bluesky' && it.src !== 'mastodon' ? Math.abs(it.start - now) : now - (it.start || it.ts) + 1e11);
+  // people's posts first, then artwork (newest first), then public posts, then listed spaces
+  const score = ([it]) => (it.src === 'drop' ? 0 : it.kind === 'artwork' ? 5e12 : it.src === 'space' ? 2e13 : 1e13) + (it.start && it.start > now - H && it.src !== 'bluesky' && it.src !== 'mastodon' ? Math.abs(it.start - now) : now - (it.start || it.ts) + 1e11);
   return out.sort((a, b) => score(a) - score(b)).map((x) => x[0]);
 }
 function renderPlace() {
   const s = S.sel, p = s.p;
-  $('pFlag').textContent = p ? flag(p.cc) : '🌊';
-  $('pName').textContent = s.title || (p ? (s.wide ? 'Around ' + p.n : p.n) : 'Out here');
+  $('pFlag').textContent = s.poi ? (s.poi.cls === 'museum' ? '🏛️' : '🖼️') : p ? flag(p.cc) : '🌊';
+  $('pName').textContent = s.title || (p ? (s.wide ? 'Around ' + p.n : s.radius < 3 ? 'Here in ' + p.n : p.n) : 'Out here');
   const list = placeItems();
   let people = 0;
   for (const [lat, lng, n] of S.stats.cells) if (miles(s.lat, s.lng, lat, lng) <= Math.max(s.radius, 40)) people += n;
   const hot = heatNear(s.lat, s.lng, Math.max(s.radius, 50));
-  $('pSub').textContent = [isNight(s.lat, s.lng) ? '🌙 Night' : '☀️ Day', `${nf.format(list.length)} happening`, people ? `${people} here now` : 'within ' + Math.round(s.radius) + ' mi', ...(hot ? [`🔥 ${nf.format(hot)} all time`] : [])].join(' · ');
+  const near = s.radius >= 10 ? 'within ' + Math.round(s.radius) + ' mi' : s.radius >= 0.3 ? 'a short walk around' : 'right here';
+  $('pSub').textContent = [s.poi ? (s.poi.cls === 'museum' ? 'Museum' : 'Gallery') + (p ? ' · ' + p.n : '') : near, `${nf.format(list.length)} ${list.length === 1 ? 'thing' : 'things'} to see`, ...(people ? [`${people} here now`] : []), ...(hot && !s.poi ? [`🔥 ${nf.format(hot)} all time`] : [])].join(' · ');
+  $('pDir').hidden = !(s.poi || s.radius < 3);
+  $('pDir').href = 'https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=' + s.lat.toFixed(6) + ',' + s.lng.toFixed(6);
   renderTiers();
   renderPlaceList(list);
 }
@@ -731,11 +634,13 @@ function renderTiers() {
 function itemCard(it) {
   const li = document.createElement('li'), b = document.createElement('button'), k = kindOf(it), d = distText(it);
   b.className = 'card';
-  const tag = it.src === 'drop' ? `<span class="tag drop">💧 ${esc(k.label)}</span>` : it.src === 'space' ? '<span class="tag space">Space</span>' : `<span class="tag">${esc(k.label)}</span>`;
+  const tag = it.src === 'drop' ? `<span class="tag drop">💧 ${esc(k.label)}</span>` : it.src === 'space' ? '<span class="tag space">Space</span>' : `<span class="tag${it.kind === 'artwork' ? ' art' : ''}">${esc(k.label)}</span>`;
   // the dot goes at the end of each piece, so a wrapped line never starts with one
-  const bits = [esc(whenText(it)), it.place ? esc(it.place) : '', d != null && d < 3000 ? `${nf.format(d)} mi` : '', it.going ? `🙋 ${it.going}` : '', it.price ? esc(it.price) : '',
-    it.src === 'drop' || it.src === 'space' ? '' : `via ${esc(SRC[it.src] || it.src)}`].filter(Boolean);
-  b.innerHTML = `<span class="k">${k.icon}</span><span style="min-width:0;flex:1"><span class="t">${esc(it.title)}</span><span class="m">${tag}${bits.map((x, n) => `<span>${x}${n < bits.length - 1 ? ' ·' : ''}</span>`).join('')}</span></span>`;
+  const bits = it.kind === 'artwork' ? [it.who ? esc(it.who) : '', it.price ? `<b>${esc(it.price)}</b>` : '', esc(it.place)].filter(Boolean)
+    : [esc(whenText(it)), it.place ? esc(it.place) : '', d != null && d < 3000 ? `${nf.format(d)} mi` : '', it.going ? `🙋 ${it.going}` : '', it.price ? esc(it.price) : '',
+      it.src === 'drop' || it.src === 'space' ? '' : `via ${esc(SRC[it.src] || it.src)}`].filter(Boolean);
+  const pic = it.img ? `<img class="k th" src="${esc(it.img)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : `<span class="k">${k.icon}</span>`;
+  b.innerHTML = `${pic}<span style="min-width:0;flex:1"><span class="t">${esc(it.title)}</span><span class="m">${tag}${bits.map((x, n) => `<span>${x}${n < bits.length - 1 ? ' ·' : ''}</span>`).join('')}</span></span>`;
   b.onclick = () => openItem(it);
   li.append(b);
   return li;
@@ -748,9 +653,9 @@ function renderPlaceList(list) {
   ul.dataset.sig = sig;
   if (!list.length) {
     const hot = hotPlaces(visible())[0];
-    ul.innerHTML = `<li class="empty">Quiet around here right now.<br>Be the first: tap <b>💧 Drop here</b> to put something on the map, or say hi in the chat.`
-      + (hot ? `<br><button class="btn small" id="pHot" style="margin-top:10px">🔥 Take me to ${esc(hot.p.n)} (${hot.n} happening)</button>` : '') + '</li>';
-    if (hot) $('pHot').onclick = () => openPlace(hot.p.lat, hot.p.lng);
+    ul.innerHTML = `<li class="empty">${S.sel.poi ? 'Nothing posted about this place yet.' : 'Quiet around here right now.'}<br>Know of an opening or a new piece? Tap <b>＋ Post here</b> to put it on the map.`
+      + `<br><button class="btn small" id="pHot" style="margin-top:10px">🎨 Take me to Canyon Road${hot ? '' : ', Santa Fe'}</button></li>`;
+    $('pHot').onclick = goCanyon;
     $('pMore').hidden = true;
     return;
   }
@@ -760,7 +665,7 @@ function renderPlaceList(list) {
 $('pMore').onclick = () => { S.shown += 40; renderPlaceList(); };
 $('pJoin').onclick = () => { const r = S.sel.rooms[S.tier]; openRoom(r.key); };
 $('pDrop').onclick = () => { const p = S.sel.p; S.dropAt = { lat: S.sel.lat, lng: S.sel.lng, label: p ? p.n : 'This spot' }; openDrop(true); };
-$('pShare').onclick = () => { const r = S.sel.rooms[S.tier]; share((S.sel.p ? 'What’s happening in ' + S.sel.p.n : 'What’s happening here') + ' right now', linkFor('room=' + encodeURIComponent(r.key))); };
+$('pShare').onclick = () => share(S.sel.title || (S.sel.p ? 'Art in ' + S.sel.p.n : 'Art on the map'), linkFor('at=' + S.sel.lat.toFixed(5) + ',' + S.sel.lng.toFixed(5)));
 
 /* --------------------------------------------------------------- item */
 function openItem(it) {
@@ -772,25 +677,32 @@ function openItem(it) {
 function renderItem() {
   const it = S.item, k = kindOf(it), d = distText(it), isMine = mine.has(it.id);
   $('iIcon').textContent = k.icon;
+  const art = it.kind === 'artwork';
   $('iKind').textContent = `${k.label} · ${SRC[it.src] || it.src}`;
-  $('iWhen').textContent = whenText(it);
+  $('iWhen').textContent = art ? '' : whenText(it);
+  const img = $('iImg');
+  if (it.img) { if (img.dataset.src !== it.img) { img.dataset.src = it.img; img.src = it.img; } img.alt = it.title; img.hidden = false; } else { img.hidden = true; img.removeAttribute('src'); img.dataset.src = ''; }
   $('iTitle').textContent = it.src === 'bluesky' || it.src === 'mastodon' ? it.text || it.title : it.title;
   const facts = [];
-  if (it.place || it.lat) facts.push(`📍 <b>${esc(placeLabel(it) || 'On the map')}</b>${d != null ? ` · ${nf.format(d)} mi from you` : ''}`);
+  if (art && it.who) facts.push(`<b class="artist">${esc(it.who)}</b>`);
+  if (it.place || it.lat) facts.push(`📍 <b>${esc(placeLabel(it) || 'On the map')}</b>${art ? ' · 200 Canyon Road, Santa Fe' : d != null ? ` · ${nf.format(d)} mi from you` : ''}`);
   if (it.start && it.start > Date.now() + 10 * M) facts.push(`🕒 <b>${esc(timeFmt.format(it.start))}</b>`);
-  if (it.who) facts.push(`👤 ${esc(it.who)}`);
+  if (it.who && !art) facts.push(`👤 ${esc(it.who)}`);
   if (it.text && it.src !== 'bluesky' && it.src !== 'mastodon') facts.push(esc(it.text));
-  if (it.price) facts.push(`💲 <b>${esc(it.price)}</b>`);
+  if (it.price) facts.push(art ? `<b class="price">${esc(it.price)}</b>` : `💲 <b>${esc(it.price)}</b>`);
   if (it.cap) facts.push(`👥 Fits ${nf.format(it.cap)}`);
   if (it.going) facts.push(`🙋 ${it.going} going`);
   $('iFacts').innerHTML = facts.map((f) => `<div>${f}</div>`).join('');
   const acts = [];
-  if (it.url) acts.push(`<a class="btn primary" href="${esc(it.url)}" target="_blank" rel="noopener noreferrer nofollow ugc">${it.src === 'drop' || it.src === 'space' ? '🔗 Open link' : 'Open on ' + esc(SRC[it.src] || 'source')}</a>`);
-  if (it.src === 'drop' || it.src === 'space' || it._g === 'events') acts.push(`<button class="btn${going.has(it.id) ? ' primary' : ''}" data-a="going">🙋 ${going.has(it.id) ? 'Going' : 'I’m going'}${it.going ? ' · ' + it.going : ''}</button>`);
+  if (it.url) acts.push(`<a class="btn primary" href="${esc(it.url)}" target="_blank" rel="noopener noreferrer nofollow ugc">${art ? 'View at the gallery' : it.src === 'drop' || it.src === 'space' ? '🔗 Open link' : 'Open on ' + esc(SRC[it.src] || 'source')}</a>`);
+  if (art || it.src === 'drop' || it.src === 'space') acts.push(`<a class="btn" href="https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=${it.lat.toFixed(6)},${it.lng.toFixed(6)}" target="_blank" rel="noopener noreferrer">🚶 Directions</a>`);
+  acts.push(`<button class="btn${saved.has(it.id) ? ' primary' : ''}" data-a="save">${saved.has(it.id) ? '♥ Saved' : '♡ Save'}</button>`);
+  if (!art && (it.src === 'drop' || it.src === 'space' || it._g === 'events')) acts.push(`<button class="btn${going.has(it.id) ? ' primary' : ''}" data-a="going">🙋 ${going.has(it.id) ? 'Going' : 'I’m going'}${it.going ? ' · ' + it.going : ''}</button>`);
   acts.push('<button class="btn" data-a="chat">💬 Chat about it</button>', '<button class="btn" data-a="share">↗ Share</button>');
   acts.push(isMine ? '<button class="btn danger" data-a="del">🗑 Delete</button>' : '<button class="btn ghost" data-a="report">⚑ Report</button>');
   $('iActions').innerHTML = acts.join('');
-  $('iNote').textContent = it.src === 'drop' || it.src === 'space' ? 'Posted anonymously on DRIP DROP. Not checked by us; meet in public places.'
+  $('iNote').textContent = art ? 'From the gallery’s own website. Ask the gallery to confirm the piece is on display before you visit.'
+    : it.src === 'drop' || it.src === 'space' ? 'Posted anonymously on ART DROP. Not checked by us; meet in public places.'
     : it.src === 'bluesky' || it.src === 'mastodon' ? `A public post from ${SRC[it.src]}. It belongs to its author; open it to see the original.`
       : `Data from ${SRC[it.src] || it.src}. Open it for the official details.`;
 }
@@ -801,6 +713,10 @@ $('iActions').onclick = (e) => {
   switch (a.dataset.a) {
     case 'going':
       if (send({ t: 'going', id: it.id })) { if (going.has(it.id)) going.delete(it.id); else going.add(it.id); saveSet('dd.going', going); renderItem(); }
+      break;
+    case 'save':
+      if (saved.has(it.id)) saved.delete(it.id); else { saved.add(it.id); toast('Saved. Find it under ♡ Saved at the top.'); }
+      saveSet('dd.saved', saved); renderItem(); counts();
       break;
     case 'chat': openRoom(eventRoom(it.id), kindOf(it).icon + ' ' + it.title.slice(0, 48)); break;
     case 'share': share(it.title.slice(0, 100), linkFor('item=' + encodeURIComponent(it.id))); break;
@@ -816,7 +732,16 @@ $('iActions').onclick = (e) => {
 
 /* ---------------------------------------------------------------- chat */
 const hereText = (n) => (n > 1 ? `${n} here now` : 'Just you so far · tap ↗ to invite someone');
+/** Browsing is open to everyone. Chat, posting, groups and Meet are for adults: one tap to confirm, remembered after that. */
+function needAdult(fn) {
+  if (store.get('dd.gate') === '2') return fn();
+  S.afterAdult = fn;
+  $('gate').hidden = false;
+}
+$('enterBtn').onclick = () => { store.set('dd.gate', '2'); $('gate').hidden = true; const f = S.afterAdult; S.afterAdult = null; if (f) f(); };
+$('gateNo').onclick = () => { $('gate').hidden = true; S.afterAdult = null; };
 function openRoom(key, title) {
+  if (store.get('dd.gate') !== '2') return needAdult(() => openRoom(key, title));
   closeSheet('placeSheet'); closeSheet('itemSheet');
   S.room = { key, title: title || roomTitle(key) };
   $('chName').textContent = S.room.title;
@@ -878,7 +803,7 @@ function meetUI(state) {
 }
 function meetCount() {
   const st = S.stats;
-  $('mCount').textContent = st.people > 1 ? `${nf.format(st.people)} people on DRIP DROP now${st.searching ? ` · ${st.searching} looking to meet` : ''}` : 'It’s early days here. Invite a friend and try it together.';
+  $('mCount').textContent = st.people > 1 ? `${nf.format(st.people)} people on ART DROP now${st.searching ? ` · ${st.searching} looking to meet` : ''}` : 'It’s early days here. Invite a friend and try it together.';
 }
 let seekT;
 function seek(mode) {
@@ -945,7 +870,7 @@ function startTime() {
 function whereLabel(at) {
   if (at) return '📍 ' + at.label;
   if (S.me && S.me.at) return '📍 Your area' + (S.me.city ? ` (${S.me.city})` : '');
-  return 'Tap “Pick on globe”';
+  return 'Tap “Pick on map”';
 }
 function dropKinds() {
   chipRow($('dKinds'), DROP_KINDS, S.dropKind, (v) => { S.dropKind = v; S.dropAuto = false; $('dAuto').textContent = ''; });
@@ -953,6 +878,7 @@ function dropKinds() {
   if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest', inline: 'center' });
 }
 function openDrop(keepWhere) {
+  if (store.get('dd.gate') !== '2') return needAdult(() => openDrop(keepWhere));
   if (!keepWhere) S.dropAt = null;
   if (!$('dText').value.trim()) { S.dropAuto = true; S.dropKind = 'event'; $('dAuto').textContent = ''; if (!$('dLink').value) $('dMore').open = false; }
   dropKinds();
@@ -970,14 +896,14 @@ $('dText').oninput = () => {
   $('dAuto').textContent = $('dText').value.trim().length > 2 ? '· picked for you, tap to change' : '';
 };
 $('dropBtn').onclick = () => openDrop(false);
-$('dMove').onclick = () => { S.picking = 'drop'; closeSheet('dropSheet'); toast('Tap the globe where it’s happening'); };
+$('dMove').onclick = () => { S.picking = 'drop'; closeSheet('dropSheet'); toast('Tap the map where it is'); };
 $('dGo').onclick = () => {
   const x = $('dText').value.trim(), link = $('dLink').value.trim();
-  if (x.length < 3) return toast('Say what’s happening first.', true);
+  if (x.length < 3) return toast('Say what it is first.', true);
   const why = checkText(x);
   if (why) return toast(why, true);
   if (link && !okLink(link)) return toast('That link doesn’t look right. Use a full https:// address.', true);
-  if (!S.dropAt && !(S.me && S.me.at)) { S.picking = 'drop'; closeSheet('dropSheet'); return toast('Tap the globe where it’s happening'); }
+  if (!S.dropAt && !(S.me && S.me.at)) { S.picking = 'drop'; closeSheet('dropSheet'); return toast('Tap the map where it is'); }
   if (send({ t: 'drop', x, k: S.dropKind, start: startTime(), at: S.dropAt ? [S.dropAt.lat, S.dropAt.lng] : null, link: link ? okLink(link) : '' })) {
     $('dGo').disabled = true;
     S.pending = 'drop';
@@ -987,6 +913,7 @@ $('dGo').onclick = () => {
 
 /* --------------------------------------------------------------- spaces */
 function openSpaceForm(keepWhere) {
+  if (store.get('dd.gate') !== '2') return needAdult(() => openSpaceForm(keepWhere));
   if (!keepWhere) S.spaceAt = null;
   chipRow($('sKinds'), SPACE_KINDS, S.spaceKind, (v) => { S.spaceKind = v; });
   $('sWhere').textContent = whereLabel(S.spaceAt);
@@ -996,13 +923,13 @@ function openSpaceForm(keepWhere) {
 const openSpaces = () => { closeSheet('placeSheet'); renderSpaces(); showPanel('spaces'); };
 $('spBack').onclick = () => hidePanel('spaces');
 $('spNew').onclick = () => openSpaceForm(false);
-$('sMove').onclick = () => { S.picking = 'space'; closeSheet('spaceSheet'); toast('Tap the globe where your space is'); };
+$('sMove').onclick = () => { S.picking = 'space'; closeSheet('spaceSheet'); toast('Tap the map where your space is'); };
 $('sGo').onclick = () => {
   const name = $('sName').value.trim(), x = $('sText').value.trim(), price = $('sPrice').value.trim(), link = $('sLink').value.trim();
   if (name.length < 3) return toast('Give your space a name.', true);
   for (const t of [name, x, price]) { const why = checkText(t); if (why) return toast(why, true); }
   if (link && !okLink(link)) return toast('That link doesn’t look right. Use a full https:// address.', true);
-  if (!S.spaceAt && !(S.me && S.me.at)) { S.picking = 'space'; closeSheet('spaceSheet'); return toast('Tap the globe where your space is'); }
+  if (!S.spaceAt && !(S.me && S.me.at)) { S.picking = 'space'; closeSheet('spaceSheet'); return toast('Tap the map where your space is'); }
   if (send({ t: 'space', name, k: S.spaceKind, x, price, cap: parseInt($('sCap').value, 10) || 0, at: S.spaceAt ? [S.spaceAt.lat, S.spaceAt.lng] : null, link: link ? okLink(link) : '' })) {
     $('sGo').disabled = true; S.pending = 'space';
     setTimeout(() => { $('sGo').disabled = false; }, 2500);
@@ -1016,26 +943,36 @@ function renderSpaces() {
   $('spList').replaceChildren(...(list.length ? list.slice(0, 120).map(itemCard) : [Object.assign(document.createElement('li'), { className: 'empty', innerHTML: 'No spaces listed here yet.<br>Have a studio, venue or room? List it free.' })]));
 }
 
-$('mInvite').onclick = () => share('Come say hi on DRIP DROP', location.origin + location.pathname);
+$('mInvite').onclick = () => share('Come say hi on ART DROP', location.origin + location.pathname);
 
-/* ---------------------------------------------------------------- near me */
-function showMyArea() {
-  const [lat, lng] = S.me.at;
-  flyTo(innerWidth < 900 ? Math.max(-80, lat - 10) : lat, lng, 0.9); // aim a little south so your area shows above the card
-  openPlace(lat, lng, { radius: 100, exact: true, noFly: true, title: 'Within 100 miles of you' });
+/* ------------------------------------------------- where you start: art near you */
+const nearSantaFe = () => !(S.me && S.me.at) ? false : miles(S.me.at[0], S.me.at[1], SANTA_FE.lat, SANTA_FE.lng) < 70;
+/** The flagship: fly down to Canyon Road and open everything on it. */
+function goCanyon() {
+  hidePanel('docs');
+  openPlace(CANYON.lat, CANYON.lng, { exact: true, radius: CANYON.radius, title: 'Canyon Road, Santa Fe', zoom: CANYON.zoom, pitch: 50 });
+}
+$('canyonBtn').onclick = goCanyon;
+/** Art around you. With permission the phone's own location is used (it stays on the phone); otherwise the rough area. */
+function showMyArea(precise) {
+  if (precise) return openPlace(precise.lat, precise.lng, { exact: true, radius: 0.6, title: 'A short walk from you', zoom: 15.2, pitch: 45 });
+  const [lat, lng] = S.me.at, city = nearest(lat, lng, 150) || { lat, lng };
+  openPlace(city.lat, city.lng, { exact: true, radius: 100, title: 'Within 100 miles of you', zoom: 9.5, pitch: 0 });
 }
 $('nearBtn').onclick = () => {
-  if (!(S.me && S.me.at)) return toast('We couldn’t tell your area. Tap the globe instead.', true);
-  showMyArea();
+  const rough = () => { if (S.me && S.me.at) showMyArea(); else toast('We couldn’t tell where you are. Tap the map instead.', true); };
+  if (!navigator.geolocation) return rough();
+  toast('Finding art near you…');
+  navigator.geolocation.getCurrentPosition((pos) => showMyArea({ lat: pos.coords.latitude, lng: pos.coords.longitude }), rough, { enableHighAccuracy: true, timeout: 7000, maximumAge: 120000 });
 };
-/** Your area first, then the world: once you're in and we know roughly where you are, open what's near you. */
+/** Open on the art nearest you: Canyon Road if you are in or near Santa Fe (or we can't tell), otherwise your own area. */
 function areaFirst() {
-  if (S.areaShown || !S.entered || !(S.me && S.me.at)) return;
+  if (S.areaShown || !(S.me && S.me.at)) return;
   if (['room', 'item', 'at', 'g'].some((k) => params.get(k))) return; // a shared link opens what it points at instead
   S.areaShown = true;
-  setTimeout(() => { if (!S.sel && !S.item && !document.querySelector('.panel.show')) showMyArea(); }, 900);
+  setTimeout(() => { if (S.sel || S.item || document.querySelector('.panel.show, .sheet.show')) return; if (nearSantaFe() || DEMO) goCanyon(); else showMyArea(); }, 700);
 }
-// Chat button: straight into the chat for your city (or the whole world if we can't tell where you are).
+// Chat: straight into the chat for your city (or the whole world if we can't tell where you are).
 $('chatBtn').onclick = () => {
   closeSheet('placeSheet');
   const rooms = S.me && S.me.at ? roomsAt(S.me.at[0], S.me.at[1]) : [];
@@ -1043,19 +980,79 @@ $('chatBtn').onclick = () => {
   openRoom(r ? r.key : 'w');
 };
 
+/* ------------------------------------------------------------ new art */
+// the gallery's own pieces first (newest first), then what people posted about new work
+const newestArt = () => [...S.items.values()].filter((it) => FILTERS.newart(it) && !hiddenItems.has(it.id)).sort((a, b) => (b.kind === 'artwork') - (a.kind === 'artwork') || b.ts - a.ts);
+function openArt() {
+  const list = newestArt();
+  $('artSub').textContent = list.length ? `${nf.format(list.length)} pieces, newest first` : 'Nothing new yet';
+  $('artGrid').replaceChildren(...list.slice(0, 80).map((it) => {
+    const b = document.createElement('button');
+    b.className = 'art-card';
+    b.innerHTML = (it.img ? `<img src="${esc(it.img)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : `<span class="ph">${kindOf(it).icon}</span>`)
+      + `<span class="t">${esc(it.title)}</span><span class="m">${esc(it.who || it.place || '')}${it.price ? ` · <b>${esc(it.price)}</b>` : ''}</span>`;
+    b.onclick = () => showItem(it);
+    return b;
+  }));
+  if (!list.length) $('artGrid').innerHTML = '<div class="empty">No new artwork on the map yet. Check back soon.</div>';
+  showSheet('artSheet');
+}
+$('artBtn').onclick = openArt;
+
+/* ---------------------------------------------------------- galleries */
+function openGallery(g) {
+  openPlace(g.lat, g.lng, { exact: true, radius: 0.04, title: g.name, poi: g, zoom: Math.max(S.view.zoom || 0, 16.2), pitch: 50 });
+}
+/** A short walk through the nearest galleries, in order along the street. Opens in Google Maps (it allows five stops from a phone). */
+function walkUrl(list) {
+  const stops = list.slice(0, 5).sort((a, b) => a.lng - b.lng);
+  if (stops.length < 2) return '';
+  const ll = (g) => g.lat.toFixed(6) + ',' + g.lng.toFixed(6);
+  return 'https://www.google.com/maps/dir/?api=1&travelmode=walking&origin=' + ll(stops[0]) + '&destination=' + ll(stops[stops.length - 1])
+    + (stops.length > 2 ? '&waypoints=' + stops.slice(1, -1).map(ll).join('%7C') : '');
+}
+function renderGalleries() {
+  const list = S.gal || [];
+  $('galSub').textContent = list.length ? `${nf.format(list.length)} on the map here` : 'Zoom in on a city to see its galleries';
+  const walk = walkUrl(list);
+  $('galWalk').hidden = !walk;
+  if (walk) { $('galWalk').href = walk; $('galWalk').textContent = `🚶 Art walk: ${Math.min(5, list.length)} galleries, in order`; }
+  $('galList').replaceChildren(...list.slice(0, 60).map((g) => {
+    const li = document.createElement('li'), b = document.createElement('button');
+    b.className = 'card';
+    const art = [...S.items.values()].filter((it) => miles(g.lat, g.lng, it.lat, it.lng) < 0.04).length;
+    b.innerHTML = `<span class="k">${g.cls === 'museum' ? '🏛️' : '🖼️'}</span><span style="min-width:0;flex:1"><span class="t">${esc(g.name)}</span><span class="m"><span>${g.cls === 'museum' ? 'Museum' : 'Gallery'}${art ? ' ·' : ''}</span>${art ? `<span><b>${art}</b> on the map</span>` : ''}</span></span>`;
+    b.onclick = () => openGallery(g);
+    li.append(b);
+    return li;
+  }));
+  if (!list.length) $('galList').innerHTML = '<li class="empty">No galleries in view yet.<br><button class="btn small" id="galCanyon" style="margin-top:10px">🎨 Take me to Canyon Road</button></li>';
+  if ($('galCanyon')) $('galCanyon').onclick = goCanyon;
+}
+function openGalleries() { renderGalleries(); showSheet('galSheet'); }
+$('galBtn').onclick = () => {
+  S.gal = galleriesInView();
+  if (S.gal.length) return openGalleries();
+  // too far out to see any: go to the nearest city (Canyon Road if that is Santa Fe, or we can't tell) and list them once the map has loaded there
+  S.wantGal = true;
+  setTimeout(() => { if (S.wantGal) { S.wantGal = false; openGalleries(); } }, 6000);
+  if (!(S.me && S.me.at) || nearSantaFe()) return flyZoom(CANYON.lat, CANYON.lng, CANYON.zoom);
+  const c = (S.view.zoom || 0) >= 8 ? { lat: S.view.lat, lng: S.view.lng } : nearest(S.me.at[0], S.me.at[1], 150) || { lat: S.me.at[0], lng: S.me.at[1] };
+  toast('Looking for galleries…');
+  flyZoom(c.lat, c.lng, 13.6, { pitch: 0 });
+};
+
 /* ---------------------------------------------------------------- menu & docs */
 const DOCS = {
-  how: ['How DRIP DROP works', `
-    <p>DRIP DROP is a live globe of what's happening on Earth right now, and a way to talk to the people there.</p>
-    <h3>🌍 Watch</h3><ul><li>Every glow is something happening: events, people posting about their city, earthquakes, storms, wildfires, rocket launches and drops from people on DRIP DROP.</li><li>New things ripple in as they happen. The ticker up top shows the latest. Tap it to fly there.</li><li>Day and night move across the globe in real time, and the dot zooming around is the International Space Station.</li></ul>
-    <h3>💧 Drop</h3><ul><li>Something going on? Drop it. It glows on the globe for 24 hours and shows for everyone within 100 miles.</li><li>Pick the kind, the time, and tap the spot. Add a link for tickets if there is one.</li></ul>
-    <h3>💬 Chat</h3><ul><li>Tap any place to join its chat: that spot, the city, the country, the continent or the whole world. Every event and drop has its own chat too.</li><li>Messages fade after 30 minutes.</li></ul>
-    <h3>👋 Meet</h3><ul><li>Get matched 1-on-1 with someone anywhere, or within 100 miles. Skip anytime.</li><li>Hit it off? Both tap 🤝 Keep in touch and you get a friend chat that stays.</li></ul>
-    <h3>👥 Groups</h3><ul><li>Start a group for your crew and send friends the invite link. Group chats keep a week of history.</li><li>Make it open and people nearby can find and join it.</li><li>Friends meet friends: tap “Meet another crew” and your group gets matched with another group in a shared chat for 24 hours.</li></ul>
-    <h3>🏠 Spaces</h3><ul><li>Studios, venues, galleries and rehearsal rooms people rent or share. Find them under Creative spaces in the menu. Listing is free.</li></ul>`],
+  how: ['How ART DROP works', `
+    <p>ART DROP is a live map of the art world. It starts on Canyon Road in Santa Fe and works anywhere you zoom in.</p>
+    <h3>🖼️ Discover</h3><ul><li><b>Gold dots</b> are new artwork. Tap one for the photo, the artist, the price and a link to the gallery.</li><li><b>White dots with a gold ring</b> are galleries and museums. Tap one to see what is on the map there and get walking directions.</li><li>Purple is an opening, blue an exhibition, red an artist painting live.</li></ul>
+    <h3>🚶 Explore</h3><ul><li>Tap <b>Galleries</b> for the ones in view and a five-stop art walk you can open in Google Maps.</li><li>Tap <b>Near me</b> for art a short walk from where you stand.</li><li>Pinch out and the map becomes a globe; pinch in for streets and buildings.</li></ul>
+    <h3>＋ Post</h3><ul><li>Know of an opening, a new piece or an artist at work? Post it in one line. It shows on the map for 24 hours; a gallery or studio stays 7 days.</li></ul>
+    <h3>💬 Talk</h3><ul><li>Chat, groups and 1-on-1 Meet are in the menu, for adults. Every place and every piece has its own chat.</li></ul>`],
   rules: ['Rules', `
-    <ul><li>18+ only.</li><li>No harassment, hate, threats or bullying.</li><li>No sexual content. None.</li><li>No links, socials, emails or phone numbers in chat (drops and spaces get one link field).</li><li>Don't post anyone's private info, home address or photos of them.</li><li>No spam, scams, selling drugs or anything illegal.</li><li>Meet people in public places and tell a friend where you're going.</li></ul>
-    <p>Three reports from different people and you're out: 2 hours, then a day, then a week. Every drop and message has a Report button. In an emergency, call your local emergency number.</p>`],
+    <ul><li>Looking around is open to everyone. Chat, posting, groups and Meet are for people 18 and older.</li><li>No harassment, hate, threats or bullying.</li><li>No sexual content. None.</li><li>No links, socials, emails or phone numbers in chat (posts get one link field).</li><li>Don't post anyone's private info, home address or photos of them.</li><li>Only post art, places and events that are real.</li></ul>
+    <p>Three reports from different people and you're out: 2 hours, then a day, then a week. Every post and message has a Report button. In an emergency, call your local emergency number.</p>`],
 };
 function openDoc(key) {
   const [title, html] = DOCS[key];
@@ -1063,36 +1060,37 @@ function openDoc(key) {
   showPanel('docs');
 }
 function sourcesDoc() {
-  const by = {};
-  for (const it of S.items.values()) by[it.src] = (by[it.src] || 0) + 1;
-  const label = { ...SRC, drop: 'Drops from people on DRIP DROP', space: 'Spaces listed on DRIP DROP', launch: 'Rocket launches (The Space Devs)' };
-  const rows = Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, n]) => `<div><span>${esc(label[k] || k)}</span><b>${nf.format(n)}</b></div>`).join('');
-  $('docTitle').textContent = 'Where the live feed comes from';
-  $('docSub').textContent = nf.format(S.items.size) + ' things on the globe now';
-  $('docBody').innerHTML = `<p>Updated every minute, from public sources that allow it:</p><div class="src-list">${rows || '<div><span>Loading…</span></div>'}</div>
-    <ul><li><b>Bluesky</b> and <b>Mastodon</b>: public posts about things happening, placed by the city they mention. Only short excerpts, always linked to the original, gone after 3 hours. People who opt out of apps like this are skipped.</li>
-    <li><b>USGS</b> earthquakes · <b>NASA EONET</b> wildfires, storms, volcanoes and ice · <b>GDACS</b> disaster alerts</li>
-    <li><b>NYC Open Data</b> permitted street events · <b>Wikidata</b> festivals and exhibitions · <b>The Space Devs</b> rocket launches · <b>CelesTrak</b> space station orbit</li>
-    <li>Drops, spaces and chats from people on DRIP DROP</li></ul>
-    <p class="note">Is something of yours here that shouldn't be? Use Contact us and we'll take it down.</p>`;
+  $('docTitle').textContent = 'Where it comes from';
+  $('docSub').textContent = nf.format(S.items.size) + ' things on the map now';
+  $('docBody').innerHTML = `<div class="doc">
+    <ul><li><b>New artwork</b>: Acosta Strong Fine Art, 200 Canyon Road, straight from the gallery's own website, refreshed every hour.</li>
+    <li><b>Galleries and museums</b>: the map's own data, from OpenStreetMap contributors. They appear once you zoom in on a city.</li>
+    <li><b>Public posts about art</b>: Bluesky and Mastodon. Short excerpts with a link to the original, gone after 3 hours. Authors who opt out are left out.</li>
+    <li><b>Posts, spaces and chats</b>: people on ART DROP.</li>
+    <li><b>The map</b>: © OpenStreetMap contributors, tiles by OpenFreeMap, drawn with MapLibre.</li></ul>
+    <p class="note">Run a gallery and want your new work on the map, or want something removed? Use Contact us in the menu.</p></div>`;
   showPanel('docs');
 }
 function menuDoc() {
-  $('docTitle').textContent = 'DRIP DROP'; $('docSub').textContent = 'What’s happening on Earth right now';
+  $('docTitle').textContent = 'ART DROP'; $('docSub').textContent = 'Discover art. Explore galleries.';
   $('docBody').innerHTML = `<div class="menu-list">
-    <div class="field" style="margin:0 0 6px"><span>Your name (anonymous)</span><div class="row" style="margin:0"><input class="input grow" id="nameInput" maxlength="24" value="${esc(myName)}" style="flex:1"><button class="btn" id="nameSave">Save</button></div></div>
-    <button class="btn primary" data-m="share">↗ Share DRIP DROP with a friend</button>
-    <button class="btn" data-m="world">🌍 Whole World chat</button>
-    <button class="btn" data-m="groups">👥 Groups</button>
-    <button class="btn" data-m="near">📍 What's near me</button>
-    <button class="btn" data-m="how">❓ How DRIP DROP works</button>
-    <button class="btn" data-m="sources">📡 Where the live feed comes from</button>
+    <button class="btn primary" data-m="share">↗ Share ART DROP with a friend</button>
+    <button class="btn" data-m="canyon">🎨 Canyon Road, Santa Fe</button>
+    <button class="btn" data-m="how">❓ How ART DROP works</button>
+    <button class="btn" data-m="gallery">🖼️ Put your gallery's new work on the map</button>
+    <div class="menu-head">Talk · for adults</div>
+    <button class="btn" data-m="chat">💬 Chat with people in your city</button>
+    <button class="btn" data-m="groups">👥 Groups${$('gBadge').hidden ? '' : ' · ' + $('gBadge').textContent + ' new'}</button>
+    <button class="btn" data-m="meet">👋 Meet an art lover, 1-on-1</button>
+    <button class="btn" data-m="spaces">🏠 Studios and spaces to rent or share</button>
+    <div class="field" style="margin:6px 0"><span>Your name in chats (anonymous)</span><div class="row" style="margin:0"><input class="input grow" id="nameInput" maxlength="24" value="${esc(myName)}" style="flex:1"><button class="btn" id="nameSave">Save</button></div></div>
+    <div class="menu-head">About</div>
+    <button class="btn" data-m="sources">📡 Where it comes from</button>
     <button class="btn" data-m="rules">📜 Rules</button>
-    <button class="btn" data-m="spaces">🏠 Creative spaces</button>
     <button class="btn" data-m="contact">✉️ Contact us</button>
     <a class="btn" href="terms.html" target="_blank" rel="noopener">Terms of Use</a>
     <a class="btn" href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a>
-    <p class="note" style="text-align:center">Free, anonymous, made in Santa Fe. 💧</p></div>`;
+    <p class="note" style="text-align:center">Free. Made on Canyon Road, Santa Fe. 💧</p></div>`;
   showPanel('docs');
   $('nameSave').onclick = () => {
     const n = $('nameInput').value.trim();
@@ -1108,11 +1106,14 @@ $('docBody').onclick = (e) => {
   const b = e.target.closest('[data-m]');
   if (!b) return;
   const m = b.dataset.m;
-  if (m === 'share') share('See what’s happening near you right now', location.origin + location.pathname);
-  else if (m === 'world') { hidePanel('docs'); openRoom('w'); } else if (m === 'spaces') { hidePanel('docs'); openSpaces(); } else if (m === 'groups') { hidePanel('docs'); $('groupsBtn').click(); } else if (m === 'near') { hidePanel('docs'); $('nearBtn').click(); } else if (m === 'sources') sourcesDoc();
-  else if (m === 'contact') { hidePanel('docs'); openContact(); } else openDoc(m);
+  const go = { canyon: goCanyon, how: () => openDoc('how'), rules: () => openDoc('rules'), sources: sourcesDoc, contact: () => { hidePanel('docs'); openContact(); },
+    share: () => share('A live map of galleries and new art', location.origin + location.pathname),
+    gallery: () => { hidePanel('docs'); S.contactKind = 'business'; openContact('gallery'); },
+    chat: () => needAdult(() => { hidePanel('docs'); $('chatBtn').click(); }), groups: () => needAdult(() => { hidePanel('docs'); $('groupsBtn').click(); }),
+    meet: () => needAdult(() => { hidePanel('docs'); $('meetBtn').click(); }), spaces: () => { hidePanel('docs'); openSpaces(); } };
+  if (go[m]) go[m]();
 };
-$('livePill').onclick = () => openRoom('w');
+$('livePill').onclick = openArt;
 function openContact(about) {
   S.contactAbout = about || '';
   chipRow($('cKinds'), [['feedback', '💡 Feedback'], ['problem', '🐞 Problem'], ['legal', '⚖️ Takedown / legal'], ['business', '💼 Business']], S.contactKind, (v) => { S.contactKind = v; });
@@ -1133,13 +1134,14 @@ $('filters').onclick = (e) => {
   draw(true);
   if (S.sel && $('placeSheet').classList.contains('show')) renderPlace();
   if (!visible().length) toast('Nothing here right now. Tap 🌍 All to see everything again.');
+  else if (S.filter === 'saved') openPlace(S.view.lat, S.view.lng, { exact: true, radius: 12000, title: '♡ Saved', noFly: true });
 };
 
 /* -------------------------------------------------------------- connection */
 function liveText() {
   const n = S.stats.people || 0;
   $('liveDot').className = 'dot' + (S.live ? ' live' : ' off');
-  $('liveText').textContent = S.live ? `${nf.format(n)} here · ${nf.format(S.items.size)} live` : S.banned ? 'Away' : S.retry > 4 ? 'No connection' : S.retry > 2 ? 'Reconnecting…' : 'Connecting…';
+  $('liveText').textContent = S.live ? `${nf.format(newestArt().length)} new art · ${nf.format(n)} here` : S.banned ? 'Away' : S.retry > 4 ? 'No connection' : S.retry > 2 ? 'Reconnecting…' : 'Connecting…';
 }
 function send(o, quiet) {
   if (S.ws && S.ws.readyState === 1) { S.ws.send(JSON.stringify(o)); return true; }
@@ -1224,7 +1226,7 @@ function onMsg(m) {
       sysLine('mList', m.why === 'next' ? 'They moved on.' : 'They left.');
       meetUI('left');
       break;
-    case 'arc': S.arcs.push({ a: m.a, b: m.b, until: Date.now() + 9000 }); g('arcsData', S.arcs); break;
+    case 'arc': break; // lines between people who just met are not drawn on this map
     case 'groups': case 'gupd': case 'gbye': case 'ghist': case 'gmsg': case 'gtype': case 'gnew_ok': case 'gjoin_ok':
     case 'gpeek': case 'gdisc': case 'gmatch': case 'pkeep': case 'kept': onGroupMsg(m); break;
     case 'ok':
@@ -1433,7 +1435,7 @@ function onGroupMsg(m) {
 $('gjNo').onclick = () => { $('gJoinBox').hidden = true; S.peekCode = null; history.replaceState(history.state, '', location.pathname); };
 $('gcBack').onclick = closeGroup;
 $('gcStop').onclick = () => S.gid && send({ t: 'gunmeet', id: S.gid });
-$('gcInvite').onclick = () => { const gs = S.groups.get(S.gid); if (gs && gs.code) share(`Join ${gs.name} on DRIP DROP`, linkFor('g=' + gs.code)); };
+$('gcInvite').onclick = () => { const gs = S.groups.get(S.gid); if (gs && gs.code) share(`Join ${gs.name} on ART DROP`, linkFor('g=' + gs.code)); };
 $('gcTitleBox').onclick = () => openMembers();
 let gtypeT = 0;
 $('gcInput').oninput = () => { if (S.gid && Date.now() - gtypeT > 2000) { gtypeT = Date.now(); send({ t: 'gtype', id: S.gid }, true); } };
@@ -1529,13 +1531,13 @@ function openGroupForm(editId, keepWhere, makeOpen) {
   hidePanel('groups');
   showSheet('gNewSheet');
 }
-$('gnMove').onclick = () => { S.picking = 'group'; closeSheet('gNewSheet'); hidePanel('gchat'); hidePanel('groups'); toast('Tap the globe where your group meets'); };
+$('gnMove').onclick = () => { S.picking = 'group'; closeSheet('gNewSheet'); hidePanel('gchat'); hidePanel('groups'); toast('Tap the map where your group meets'); };
 $('gnGo').onclick = () => {
   const name = $('gnName').value.trim();
   if (name.length < 2) return toast('Give your group a name.', true);
   const why = checkText(name);
   if (why) return toast(why, true);
-  if (S.gnOpen && !S.gAt && !(S.me && S.me.at) && !(S.gEdit && S.groups.get(S.gEdit).place)) { S.picking = 'group'; closeSheet('gNewSheet'); hidePanel('gchat'); hidePanel('groups'); return toast('Tap the globe where your group meets'); }
+  if (S.gnOpen && !S.gAt && !(S.me && S.me.at) && !(S.gEdit && S.groups.get(S.gEdit).place)) { S.picking = 'group'; closeSheet('gNewSheet'); hidePanel('gchat'); hidePanel('groups'); return toast('Tap the map where your group meets'); }
   const at = S.gAt ? [S.gAt.lat, S.gAt.lng] : null;
   if (S.gEdit) {
     if (send({ t: 'gedit', id: S.gEdit, name, emoji: S.gnEmoji, open: S.gnOpen, at })) closeSheet('gNewSheet');
@@ -1550,7 +1552,7 @@ function deepLinkItem() {
   const it = S.items.get(id);
   if (!it) return;
   S.linked = true;
-  setTimeout(() => { flyTo(it.lat, it.lng, 1.1); openItem(it); }, 1200);
+  setTimeout(() => showItem(it), 1200);
 }
 function afterGate() {
   const code = (params.get('g') || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 20);
@@ -1558,34 +1560,26 @@ function afterGate() {
   const room = legacyRoom(params.get('room'));
   if (room) setTimeout(() => openRoom(room), 400);
   const at = (params.get('at') || '').split(',').map(Number);
-  if (at.length === 2 && at.every(isFinite)) setTimeout(() => openPlace(at[0], at[1], { exact: true }), 1500);
+  if (at.length === 2 && at.every(isFinite)) setTimeout(() => openPlace(at[0], at[1], { exact: true, radius: 0.3, zoom: 15.5 }), 1500);
   deepLinkItem();
 }
 
 /* ------------------------------------------------------------------- start */
-function gate() {
-  const enter = () => { S.entered = true; afterGate(); areaFirst(); };
-  if (store.get('dd.gate') === '2') return enter();
-  $('gate').hidden = false;
-  $('enterBtn').onclick = () => { store.set('dd.gate', '2'); $('gate').hidden = true; enter(); };
-}
 if (DEMO) $('demoNote').hidden = false;
-/** The 3D library loads in the background so the Enter button, the feed and chat never wait for it. */
+/** The map library loads in the background so the page, the feed and chat never wait for it. */
 function startGlobe() {
   if (globeStarted) return;
   globeStarted = true;
   initGlobe();
-  if (!globe) return;
+  if (!map) return;
   draw(true);
-  if (S.iss) setupISS(S.iss);
-  if (S.sel) flyTo(innerWidth < 900 ? Math.max(-80, S.sel.lat - 10) : S.sel.lat, S.sel.lng, 0.9);
 }
-gate();
+afterGate();
 loadFeed();
 connect();
-if (typeof window.Globe === 'function' || window.__ddGlobeErr) startGlobe();
+if (window.maplibregl || window.__ddGlobeErr) startGlobe();
 else { window.__ddGlobe = startGlobe; setTimeout(startGlobe, 20000); } // no library after 20 s: show the plain list
 setInterval(() => { if (!DEMO && document.visibilityState === 'visible') fetch('/feed.json', { cache: 'no-store' }).then((r) => r.json()).then((j) => { setHeat(j.heat); addItems(j.items, false); }).catch(() => {}); }, 15 * M);
 window.__ddBoot = 1; // tells the plain script in index.html that the app started
 if ($('bootHelp')) $('bootHelp').hidden = true;
-window.__dd = { S, onMsg, openPlace, openItem, openGroup, tapAt, draw, sunAt, get globe() { return globe; }, get sun() { return sunUniform; } }; // handy for tests and debugging
+window.__dd = { S, onMsg, openPlace, openItem, openGroup, tapAt, draw, sunAt, layersData, kindOf, goCanyon, openGallery, get map() { return map; } }; // handy for tests and debugging

@@ -3,7 +3,7 @@
   "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "DRIP DROP: a live globe of what's happening on Earth, with anonymous place chats, strangers to meet, drops and creative spaces.",
+  "description": "ART DROP: a live map for discovering art. Galleries, new artwork, openings and exhibitions, with posts, place chats, groups and creative spaces.",
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",

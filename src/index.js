@@ -1,4 +1,4 @@
-// DRIP DROP: a live globe of what's happening on Earth, with anonymous place chats, strangers to meet,
+// ART DROP (formerly DRIP DROP): a live map for discovering art, with anonymous place chats, strangers to meet,
 // drops and creative spaces. Runs on Cloudflare's free plan: this Worker + one Durable Object (the Hub).
 //
 // Routes

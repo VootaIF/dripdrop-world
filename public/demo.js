@@ -13,15 +13,19 @@ const CITIES = ['new-york', 'los-angeles', 'chicago', 'london', 'paris', 'berlin
   'melbourne', 'auckland', 'buenos-aires', 'bogota', 'lima', 'madrid', 'barcelona', 'lisbon', 'rome', 'istanbul', 'dubai', 'cairo', 'stockholm',
   'amsterdam', 'dublin', 'vancouver', 'montreal', 'nashville', 'new-orleans', 'atlanta', 'san-francisco', 'portland', 'las-vegas', 'honolulu'];
 const POSTS = [
-  ['music', 'Live music tonight downtown, the line is already around the block'], ['music', 'DJ set on the rooftop until 2am, no cover before 10'],
-  ['arts', 'Gallery opening tonight with free wine and a packed room'], ['market', 'Night market is back: food trucks, vinyl, vintage'],
-  ['party', 'Block party happening right now, whole street is out'], ['sports', 'Game tonight, the whole bar is wearing jerseys'],
-  ['news', 'Big rally downtown today, streets closed near the square'], ['weather', 'Snow storm today, everything looks unreal'],
-  ['post', 'Sunset over the river right now is ridiculous'], ['arts', 'Open mic tonight, signups at 7'], ['market', 'Farmers market today, first strawberries'],
-  ['music', 'Free concert in the park this evening'], ['party', 'Holiday lights festival tonight, so many people'], ['post', 'Power outage on the east side right now'],
+  ['opening', 'Gallery opening tonight with free wine and a packed room'], ['opening', 'First Friday art walk is on, every door on the street is open'],
+  ['exhibition', 'New exhibition at the museum is worth the line, on view until spring'], ['exhibition', 'Group show downtown: twelve painters, one room, go see it'],
+  ['livepaint', 'Painter working live outside the gallery right now, plein air in the cold'], ['sculpture', 'New bronze sculpture just went up in the courtyard'],
+  ['newart', 'Just finished a new painting, oil on canvas, hanging it tomorrow'], ['fair', 'Art fair this weekend, early tickets are gone'],
+  ['talk', 'Artist talk at 6 tonight, she is walking through the whole show'], ['art', 'The mural on the corner is finally done and it is huge'],
 ];
-const QUAKES = [[35.7, 139.7], [37.6, -122.2], [61.2, -149.9], [-33.4, -70.6], [19.4, -155.3], [38.3, 142.4], [-6.2, 106.8], [14.6, 121], [40.8, 29.9], [36.2, -117.9], [52.3, 160.7], [-15.5, -173.6], [31.6, -104.4]];
-const FIRES = [[-32, 116], [-20.4, 135.9], [-33.8, 150.6], [36.8, -119.4], [-10.2, -55.4], [9.3, 8.7], [-17.9, 31], [39.5, -121.6]];
+// Sample artwork for previews and tests. Made-up titles and names; the live site shows the gallery's real pieces.
+const ART = [['Sample: Mesa at Dusk', 'A. Sample', '$1,800', '12 x 12, oil on canvas'], ['Sample: Blue Door, Adobe Wall', 'B. Example', '$2,400', '16 x 20, oil on panel'],
+  ['Sample: Aspens in October', 'C. Placeholder', '$950', '9 x 12, watercolor'], ['Sample: Storm Over the Valley', 'A. Sample', '$5,200', '30 x 40, oil on canvas'],
+  ['Sample: Red Truck, Old Road', 'D. Demo', '$1,250', '11 x 14, acrylic'], ['Sample: Evening Horses', 'B. Example', '$3,600', '24 x 36, oil on linen'],
+  ['Sample: Bronze Raven', 'E. Tester', '$4,100', 'Bronze, edition of 12']];
+const swatch = (i) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80"><rect width="80" height="80" fill="hsl(${(i * 47) % 360} 45% 38%)"/><circle cx="${20 + (i * 13) % 40}" cy="30" r="14" fill="hsl(${(i * 47 + 40) % 360} 70% 70%)"/><rect y="52" width="80" height="28" fill="hsl(${(i * 47 + 200) % 360} 35% 24%)"/></svg>`);
+export const DEMO_HOME = { lat: 35.6836, lng: -105.9309 };
 
 export function demoFeed() {
   const now = Date.now(), items = [];
@@ -38,22 +42,18 @@ export function demoFeed() {
         lng: p.lng + (rnd() - 0.5) * 0.08, place: p.n, cc: p.cc, who: '@sample.example', start: at, exp: at + 3 * H });
     }
   }
-  for (const [lat, lng] of QUAKES) for (let i = 0; i < 3; i++) {
-    const mag = +(1.5 + rnd() * 4).toFixed(1), at = now - Math.floor(rnd() * 1400) * M;
-    add({ id: 'demo:q:' + n++, src: 'usgs', kind: 'quake', title: `M${mag} earthquake`, text: 'Sample quake', mag, lat: lat + (rnd() - 0.5) * 2, lng: lng + (rnd() - 0.5) * 2, place: 'Sample region', start: at, exp: at + 24 * H });
-  }
-  for (const [lat, lng] of FIRES) add({ id: 'demo:f:' + n++, src: 'eonet', kind: 'fire', title: 'Wildfire (sample)', text: 'Wildfires', lat, lng, start: now - 20 * H, exp: now + 3 * H });
-  add({ id: 'demo:s1', src: 'gdacs', kind: 'storm', title: 'Orange alert: Tropical cyclone (sample)', lat: -14, lng: 160, start: now - 10 * H, exp: now + 3 * H });
-  add({ id: 'demo:l1', src: 'launch', kind: 'launch', title: 'Rocket launch: Falcon 9 (sample)', text: 'SpaceX · SLC-40', lat: 28.56, lng: -80.57, place: 'Cape Canaveral', start: now + 5 * H, exp: now + 8 * H });
-  const drops = [['santa-fe', 'music', 'Rooftop show on Canyon Rd at 9, free'], ['albuquerque', 'food', 'Green chile cookout at the park, bring a chair'], ['austin', 'party', 'House party on the east side, all welcome'],
-    ['tokyo', 'art', 'Pop-up gallery in Shimokitazawa tonight'], ['london', 'hang', 'Board games at the pub, need 2 more'], ['sao-paulo', 'music', 'Samba in the square tonight'],
-    ['lagos', 'party', 'Afrobeats night, doors at 10'], ['berlin', 'music', 'Techno warehouse party, follow the lights'], ['new-york', 'ask', 'Anyone know a late-night taco spot near Union Sq?']];
-  for (const [id, kind, title] of drops) {
+  ART.forEach(([title, who, price, text], i) => add({ id: 'acosta:demo' + i, src: 'acosta', kind: 'artwork', title, who, price, text, img: swatch(i), url: 'https://example.com/sample-artwork',
+    lat: DEMO_HOME.lat, lng: DEMO_HOME.lng, place: 'Sample Gallery', cc: 'US', start: null, ts: now - i * 1000, exp: now + 26 * H }));
+  const drops = [['santa-fe', 'opening', 'Opening reception on Canyon Rd at 5, all welcome', [35.6822, -105.9268]], ['santa-fe', 'livepaint', 'Painting live outside until 3, come say hi', [35.6815, -105.9248]],
+    ['albuquerque', 'exhibition', 'New print show at the co-op, up through January'], ['austin', 'opening', 'Studio opening on the east side tonight'],
+    ['tokyo', 'opening', 'Pop-up gallery in Shimokitazawa tonight'], ['london', 'talk', 'Artist talk at the gallery, 7pm, free'], ['sao-paulo', 'sculpture', 'New sculpture in the square, unveiled today'],
+    ['lagos', 'fair', 'Art fair preview night, doors at 6'], ['berlin', 'exhibition', 'Group show in the old warehouse, follow the lights'], ['new-york', 'ask', 'Anyone know a gallery open late near Union Sq?']];
+  for (const [id, kind, title, at] of drops) {
     const p = byId.get(id);
-    add({ id: 'drop:demo' + n++, src: 'drop', kind, title, lat: p.lat + 0.01, lng: p.lng - 0.01, place: p.n, cc: p.cc, who: 'Sample Otter 42', start: now + Math.floor(rnd() * 5) * H, exp: now + 24 * H, going: Math.floor(rnd() * 30) });
+    add({ id: 'drop:demo' + n++, src: 'drop', kind, title, lat: at ? at[0] : p.lat + 0.01, lng: at ? at[1] : p.lng - 0.01, place: p.n, cc: p.cc, who: 'Sample Otter 42', start: now + Math.floor(rnd() * 5) * H, exp: now + 24 * H, going: Math.floor(rnd() * 30) });
   }
-  const spaces = [['santa-fe', 'studio', 'Canyon Road Studio', '$25/hr', 'Sunny painting studio with easels and a sink'], ['los-angeles', 'rehearsal', 'Echo Park Rehearsal Room', '$30/hr', 'Drum kit, PA, amps'],
-    ['berlin', 'venue', 'Kreuzberg Basement', 'Ask', 'Small venue for 80, sound system included'], ['mexico-city', 'gallery', 'Roma Norte White Room', '$60/day', 'Clean gallery wall space']];
+  const spaces = [['santa-fe', 'studio', 'Canyon Road Studio', '$25/hr', 'Sunny painting studio with easels and a sink'], ['los-angeles', 'studio', 'Echo Park Print Room', '$30/hr', 'Etching press and two tables'],
+    ['berlin', 'gallery', 'Kreuzberg Basement', 'Ask', 'Small show space for 80'], ['mexico-city', 'gallery', 'Roma Norte White Room', '$60/day', 'Clean gallery wall space']];
   for (const [id, kind, title, price, text] of spaces) {
     const p = byId.get(id);
     add({ id: 'space:demo' + n++, src: 'space', kind, title, text, price, cap: 20, lat: p.lat - 0.01, lng: p.lng + 0.01, place: p.n, cc: p.cc, who: 'Sample host', start: now, exp: now + 7 * 24 * H });

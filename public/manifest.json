@@ -1,7 +1,7 @@
 {
-  "name": "DRIP DROP",
-  "short_name": "DRIP DROP",
-  "description": "What's happening on Earth right now. Drop it, chat anywhere, meet someone new.",
+  "name": "ART DROP",
+  "short_name": "ART DROP",
+  "description": "Discover art, explore galleries, never miss an opening.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#04182b",

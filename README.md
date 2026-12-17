@@ -1,13 +1,12 @@
-# DRIP DROP
+# ART DROP
 
-**Live:** https://dripdrop-world.hytillidie.workers.dev
+**Live:** https://dripdrop-world.hytillidie.workers.dev (the address keeps the old DRIP DROP name)
 
-A live 3D Earth showing what's happening right now: events, people posting about their city, earthquakes,
-storms, wildfires, rocket launches and the space station. Drop what's going on near you, chat in any place
-(spot, city, country, continent, world, or a single event), meet a stranger 1-on-1, and find creative spaces.
-Group chats for friends: invite with a link, make a group open to people nearby, and tap "Meet another crew" to
-match two groups in a shared 24-hour chat. After a 1-on-1, both can tap "Keep in touch" for a lasting friend chat.
-Free, anonymous, no sign-up. Runs on Cloudflare's free plan.
+A live map for discovering art. It opens on Canyon Road in Santa Fe with streets, buildings and every gallery
+on the map, and shows new artwork (photos, artist, price, link) from Acosta Strong Fine Art, plus openings,
+exhibitions, live painting and what people post. Zoom out and it is a globe of art posts from around the world.
+Browsing is open to everyone with no sign-up. Posting, place chats, group chats, Meet and creative spaces sit one
+tap further in, for adults (18+ is confirmed the first time). Free, anonymous. Runs on Cloudflare's free plan.
 
 ## How updates go live
 
@@ -20,7 +19,7 @@ To undo a bad update, ask Claude to revert the last commit, or roll back in the 
 
 ```
 public/index.html     the app page (layout and styles)
-public/app.js         the app: globe, feed, place cards, chat, meet, drops, spaces, menu
+public/app.js         the app: map, galleries, artwork, place cards, posting, chat, meet, spaces, menu
 public/places.js      ~350 world places: rooms, flags, placing posts by the city they name
 public/moderation.js  what can be posted (shared by page and server)
 public/demo.js        preview mode with sample data (add ?demo to the address)
@@ -37,40 +36,36 @@ test/                 tests (see below)
 
 | Source | What it adds | How often |
 | --- | --- | --- |
-| Bluesky public search | people posting about things happening, placed by the city they name | every minute |
-| Mastodon hashtags | same, from city and event hashtags | every 2 min |
-| USGS | earthquakes M1.5+ | 5 min |
-| NASA EONET | wildfires, storms, volcanoes, ice | 30 min |
-| GDACS | disaster alerts | 30 min |
-| NYC Open Data | permitted street events, parades, markets | hourly |
-| The Space Devs | rocket launches in the next 48 h | 2 h |
-| Wikidata | festivals and exhibitions happening now | 6 h |
-| CelesTrak | the space station's orbit | 6 h |
+| Acosta Strong Fine Art (public shop listing) | the gallery's newest artwork: photo, title, artist, price, link | hourly |
+| Bluesky public search | people posting about art in a city (openings, exhibitions, new work) | every minute |
+| Mastodon hashtags | same, from art hashtags | every 2 min |
+| OpenStreetMap, via OpenFreeMap | the map itself: streets, buildings, place names, gallery and museum dots | live, in the browser |
 
-Optional: add a free **Ticketmaster** or **SeatGeek** key in `/admin` for thousands of concerts, games and shows.
-Instagram, TikTok and Facebook don't allow this kind of access, and X's API costs money, so they're not included.
+Only posts that are about art are kept. Artwork photos come only from the gallery's own site, with the
+gallery's permission; people's posts are text only. Posts from other sites: short excerpts only, always linked
+to the original, gone after 3 hours, and people who opt out of third-party apps are skipped.
 
-Posts from other sites: short excerpts only, always linked to the original, gone after 3 hours, and people who
-opt out of third-party apps are skipped.
+The older world sources (earthquakes, storms, launches, NYC events, Wikidata, the space station) are still in
+`src/sources.js` but no longer scheduled.
 
 ## Admin
 
 Go to `/admin` and enter the admin key (it is not stored in this repo; only its SHA-256 is, in `src/index.js`).
 From there: see who's online and how each source is doing, set an announcement banner, read Contact messages,
-remove drops and spaces, ban or unban, add event keys, and run sources on demand.
+remove posts and spaces, ban or unban, and run sources on demand.
 
 New key: set a Cloudflare secret `ADMIN_KEY` (Workers & Pages → dripdrop-world → Settings → Variables and
 secrets), or replace `ADMIN_HASH` in `src/index.js` with the SHA-256 of a new long random key.
 
 ## Safety built in
 
-- 18+ gate with Terms and Privacy
+- Looking around is open to everyone; posting, chats, groups and Meet ask for 18+ first, with Terms and Privacy
 - No links, @handles, emails, socials or phone numbers in chat; sexual content, slurs and threats blocked
 - Rate limits; three reports from different people = out for 2 h, then 24 h, then 7 days
 - Hide and report on every message, drop, space and stranger
-- No photos or video, no accounts, no GPS (rough area only, from the connection)
+- People can't post photos or video; no accounts; exact location is used only on the device when someone taps Near me
 - Chats fade after 30 min, drops after 24 h; IP addresses are only kept as a salted hash for bans
-- Free features only: nothing paid is shown or sold. Getting in is one tap (18+), and people see their own area first
+- Free features only: nothing paid is shown or sold. No screen in the way: the map opens straight onto the art
 
 ## Free plan limits
 

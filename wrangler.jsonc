@@ -1,5 +1,5 @@
 {
-  // DRIP DROP. Pushing to the main branch on GitHub deploys this to
+  // ART DROP (formerly DRIP DROP; the Worker keeps its old name). Pushing to the main branch on GitHub deploys this to
   // https://dripdrop-world.hytillidie.workers.dev (Cloudflare Workers Builds).
   "name": "dripdrop-world",
   "main": "src/index.js",

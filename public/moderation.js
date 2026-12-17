@@ -10,7 +10,7 @@ const HANDLE = /(^|\s)@[a-z0-9_.]{2,}/i;
 const SOCIAL = /\b(snap|snapchat|insta|instagram|telegram|whatsapp|kik|discord|tiktok|onlyfans|cashapp|venmo|zelle|paypal)\s*(:|-|is\b|me\b|@|=)|\b(sc|ig|tg|wa)\s*(:|is\b|@|=)|\bof\s*(:|@|=)/i;
 const PHONE = /\d[\d\s().+-]{5,}\d/;
 
-// Sexual content is not allowed anywhere on DRIP DROP (it is a public, all-places app).
+// Sexual content is not allowed anywhere on ART DROP (it is a public, all-places app).
 const SEXUAL = /\b(nudes?|nsfw|porn\w*|sext\w*|horny|blowjob|handjob|cumming|dick ?pics?|send pics|naked pics|onlyfans|escorts?|hookups? tonight|sugar daddy|sugar baby)\b/i;
 // Anything sexual next to a young age is blocked outright.
 const YOUNG = /\b(1[0-7]|[1-9])\s*(yo|y\/o|yrs?|years?\s*old|f|m)\b|\b(underage|minor|jailbait|teen girl|teen boy|schoolgirl|schoolboy)\b/i;
@@ -25,7 +25,7 @@ export function checkText(text, { allowLink = false } = {}) {
   if (!allowLink && (LINK.test(t) || DOMAIN.test(t))) return "Links aren't allowed here.";
   if (!allowLink && EMAIL.test(t)) return 'No emails. Keep it anonymous.';
   if (!allowLink && HANDLE.test(t)) return 'No @handles. Keep it anonymous.';
-  if (!allowLink && SOCIAL.test(t)) return 'No socials or payment handles. Keep it on DRIP DROP.';
+  if (!allowLink && SOCIAL.test(t)) return 'No socials or payment handles. Keep it on ART DROP.';
   if (PHONE.test(t) && t.replace(/\D/g, '').length >= 7) return 'No phone numbers.';
   if (YOUNG.test(t) && (SEXY.test(t) || SEXUAL.test(t))) return 'Not allowed.';
   if (SEXUAL.test(t)) return 'Keep it clean. This is a public space.';

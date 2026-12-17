@@ -1,12 +1,12 @@
 """Clicks through the whole app in Chrome (phone size) on preview data with the real hub running in the page.
-The 3D globe is a stand-in here (test/fake/globe-stub.js); the real one is checked in a real browser.
+The map is a stand-in here (test/fake/map-stub.js); the real one is checked in a real browser.
 Run: python3 test/e2e.py   (screenshots land in test/shots/)"""
 import asyncio, functools, http.server, os, pathlib, sys, threading
 from playwright.async_api import async_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 SHOTS = ROOT / 'test' / 'shots'
-STUB = (ROOT / 'test' / 'fake' / 'globe-stub.js').read_text()
+STUB = (ROOT / 'test' / 'fake' / 'map-stub.js').read_text()
 fails, passes = [], []
 
 def check(name, ok, info=''):
@@ -22,10 +22,17 @@ def serve():
 
 async def route_cdn(route):
     url = route.request.url
-    if 'globe.gl' in url:
+    if 'maplibre-gl' in url and url.endswith('.js'):
         await route.fulfill(status=200, content_type='application/javascript', body=STUB)
     else:
         await route.fulfill(status=404, body='')
+
+async def open_menu(pg, item):
+    """Chat, groups, Meet and the rest live in the menu now."""
+    await pg.click('#menuBtn')
+    await pg.wait_for_timeout(300)
+    await pg.click(f'#docBody [data-m="{item}"]')
+    await pg.wait_for_timeout(300)
 
 async def main():
     SHOTS.mkdir(exist_ok=True)
@@ -44,51 +51,106 @@ async def main():
         await page.goto(base)
         await page.wait_for_timeout(800)
 
-        # first visit: the 18+ gate
-        check('gate shows on first visit', await page.is_visible('#gate'))
-        check('one tap gets you in: the enter button is ready and says 18 or older', (not await page.is_disabled('#enterBtn')) and '18' in await page.text_content('#enterBtn'))
-        gate_fit = await page.evaluate('(() => { const r = document.querySelector("#enterBtn").getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && r.height >= 48 })()')
-        check('enter button is big and on screen', gate_fit)
-        await page.screenshot(path=str(SHOTS / '01_gate.png'))
-        await page.click('#enterBtn')
-        check('gate closes', not await page.is_visible('#gate'))
-        await page.wait_for_timeout(2600)
-        check('your area opens first', await page.is_visible('#placeSheet.show') and 'Within 100 miles' in await page.text_content('#pName'), await page.text_content('#pName'))
-        await page.screenshot(path=str(SHOTS / '01b_area_first.png'))
+        # first visit: no gate, straight onto Canyon Road
+        check('no age screen: the map is open to everyone', not await page.is_visible('#gate'))
+        await page.wait_for_timeout(2200)
+        check('opens on Canyon Road', await page.is_visible('#placeSheet.show') and 'Canyon Road' in await page.text_content('#pName'), await page.text_content('#pName'))
+        view = await page.evaluate('(() => { const m = window.__map; return { z: m.z, lat: m.c.lat, lng: m.c.lng, pitch: m.pitch, globe: m.projection && m.projection.type, buildings: !!m.layers["dd-buildings"], gal: !!m.layers["dd-gal"], water: (m.paint.water || {})["fill-color"] } })()')
+        check('zoomed to street level, tilted, with 3D buildings and galleries on a globe map', view['z'] > 15 and abs(view['lat'] - 35.68) < 0.01 and view['pitch'] >= 40 and view['globe'] == 'globe' and view['buildings'] and view['gal'] and view['water'], view)
+        first = await page.text_content('#pList .card .t')
+        tags = await page.eval_on_selector_all('#pList .card .tag', 'els => els.map(e => e.textContent)')
+        check('the road lists people\'s posts and the gallery\'s new artwork', any(t.startswith('💧') for t in tags) and 'New art' in tags, tags[:6])
+        check('artwork shows a picture, the artist and the price', await page.evaluate('(() => { const c = [...document.querySelectorAll("#pList .card")].find(c => c.querySelector(".tag.art")); return !!c.querySelector("img.th") && /Sample/.test(c.textContent) && /\\$[0-9]/.test(c.textContent) })()'))
+        check('a Walk here button points at Google Maps walking directions', 'travelmode=walking' in (await page.get_attribute('#pDir', 'href') or ''))
+        await page.screenshot(path=str(SHOTS / '01_canyon_road.png'))
         check('the help box for old browsers stays hidden when the app starts', not await page.is_visible('#bootHelp'))
+        check('the name is ART DROP everywhere on screen', await page.evaluate('!/DRIP DROP/.test(document.body.innerText) && /ART DROP/.test(document.querySelector(".top .logo").textContent)'))
         check('no paid features on screen', not await page.evaluate('/VIP|coming soon|Boost/i.test(document.body.innerText)'))
+
+        # a piece of art
+        await page.click('#pList .card:has(.tag.art)')
+        await page.wait_for_timeout(500)
+        art = await page.evaluate('(() => ({ img: !document.querySelector("#iImg").hidden, text: document.querySelector("#itemSheet").innerText }))()')
+        check('artwork card: photo, artist, price, gallery link, directions, save', art['img'] and 'View at the gallery' in art['text'] and 'Directions' in art['text'] and 'Save' in art['text'] and '$' in art['text'], art['text'][:200])
+        await page.screenshot(path=str(SHOTS / '01b_artwork.png'))
+        await page.click('#iActions [data-a="save"]')
+        await page.wait_for_timeout(300)
+        check('saving a piece adds it to Saved', await page.evaluate('!document.querySelector("#cSaved").parentNode.hidden && document.querySelector("#cSaved").textContent === "1"'))
+        await page.click('#itemSheet [data-close="itemSheet"]')
+        await page.wait_for_timeout(300)
+
+        # galleries come from the map itself
+        await page.click('#placeSheet [data-close="placeSheet"]')
+        await page.wait_for_timeout(300)
+        await page.click('#galBtn')
+        await page.wait_for_timeout(500)
+        gl = await page.evaluate('(() => ({ open: document.querySelector("#galSheet").classList.contains("show"), names: [...document.querySelectorAll("#galList .card .t")].map(e => e.textContent), walk: document.querySelector("#galWalk").href, first: document.querySelector("#galList .card").textContent }))()')
+        check('Galleries lists the galleries and museums in view', gl['open'] and len(gl['names']) == 6 and 'Sample Museum of Art' in gl['names'], gl['names'])
+        check('the art walk is a five-stop walking route', 'travelmode=walking' in gl['walk'] and gl['walk'].count('%7C') == 2 and 'origin=' in gl['walk'], gl['walk'])
+        check('a gallery with something on the map says so', 'on the map' in gl['first'], gl['first'])
+        await page.screenshot(path=str(SHOTS / '01c_galleries.png'))
+        await page.evaluate('[...document.querySelectorAll("#galList .card")].find(c => c.querySelector(".t").textContent === "Sample Gallery").click()')
+        await page.wait_for_timeout(500)
+        check('tapping a gallery opens it with its artwork', await page.is_visible('#placeSheet.show') and await page.text_content('#pName') == 'Sample Gallery' and 'Gallery' in await page.text_content('#pSub') and await page.locator('#pList .card .tag.art').count() >= 5, await page.text_content('#pSub'))
+
+        # newest artwork
+        await page.click('#placeSheet [data-close="placeSheet"]')
+        await page.click('#artBtn')
+        await page.wait_for_timeout(400)
+        check('New art is a picture grid, newest first', await page.locator('#artGrid .art-card img').count() == 7 and 'Mesa at Dusk' in await page.text_content('#artGrid .art-card'), await page.text_content('#artSub'))
+        await page.screenshot(path=str(SHOTS / '01d_new_art.png'))
+        await page.click('#artSheet [data-close="artSheet"]')
+        await page.wait_for_timeout(300)
+
+        # chat and posting ask for 18+ once
+        await page.click('#dropBtn')
+        await page.wait_for_timeout(300)
+        check('posting asks adults to confirm, once', await page.is_visible('#gate') and '18' in await page.text_content('#enterBtn') and not await page.is_visible('#dropSheet.show'))
+        await page.screenshot(path=str(SHOTS / '01e_adult_check.png'))
+        await page.click('#gateNo')
+        check('Not now closes it and nothing opens', not await page.is_visible('#gate') and not await page.is_visible('#dropSheet.show'))
+        await page.click('#dropBtn')
+        await page.click('#enterBtn')
+        await page.wait_for_timeout(400)
+        check('after confirming, the post form opens', not await page.is_visible('#gate') and await page.is_visible('#dropSheet.show'))
+        await page.click('#dropSheet [data-close="dropSheet"]')
+        await page.wait_for_timeout(300)
+        await page.evaluate('window.__dd.goCanyon()')
+        await page.wait_for_timeout(600)
         await page.click('#placeSheet [data-close="placeSheet"]')
         await page.wait_for_timeout(400)
 
-        # the live globe
-        st = await page.evaluate('(() => { const s = window.__dd.S; return { items: s.items.size, live: s.live } })()')
-        check('feed loaded', st['items'] > 150, st)
+        # the live map
+        st = await page.evaluate('(() => { const s = window.__dd.S; return { items: s.items.size, live: s.live, dots: window.__dd.layersData.items.length, src: window.__map.sources["dd-items"].data.features.length } })()')
+        check('feed loaded and drawn as dots on the map', st['items'] > 150 and st['dots'] == st['items'] == st['src'], st)
         check('connected to the hub', st['live'], st)
-        layers = await page.evaluate('(() => { const g = document.querySelector("#globe"); return null })()')
-        counts = await page.evaluate('(() => ({ all: document.querySelector("#cAll").textContent, drops: document.querySelector("#cDrops").textContent, music: document.querySelector("#cMusic").textContent, nature: document.querySelector("#cNature").textContent }))()')
-        check('category chips show counts', counts['all'] != '' and counts['drops'] != '' and counts['music'] != '' and counts['nature'] != '', counts)
+        counts = await page.evaluate('(() => ({ all: document.querySelector("#cAll").textContent, drops: document.querySelector("#cDrops").textContent, art: document.querySelector("#cNewart").textContent, open: document.querySelector("#cOpenings").textContent }))()')
+        check('category chips show counts', counts['all'] != '' and counts['drops'] != '' and counts['art'] != '' and counts['open'] != '', counts)
         dock = await page.eval_on_selector_all('#dock button', 'els => els.map(e => e.textContent.trim())')
-        check('dock is near me, chat, drop, meet, groups', len(dock) == 5 and 'Near me' in dock[0] and 'Chat' in dock[1] and 'Drop' in dock[2], dock)
+        check('bottom bar is near me, new art, post, galleries, Canyon Rd', len(dock) == 5 and 'Near me' in dock[0] and 'New art' in dock[1] and 'Post' in dock[2] and 'Galleries' in dock[3] and 'Canyon' in dock[4], dock)
         t1 = await page.text_content('#tickText')
         await page.wait_for_timeout(5000)
         t2 = await page.text_content('#tickText')
-        check('ticker shows the latest and keeps moving', bool(t1) and t1 != t2 and 'Tuning in' not in t2, (t1, t2))
-        await page.screenshot(path=str(SHOTS / '02_globe.png'))
-        ls = await page.evaluate('''(() => { const gl = window.__ddGlobe; return null })()''')
+        check('ticker shows the latest and keeps moving', bool(t1) and t1 != t2 and 'Finding what' not in t2, (t1, t2))
         live = await page.text_content('#liveText')
-        check('live pill shows people and items', 'here' in live and 'live' in live, live)
+        check('top pill counts new art and people here', 'new art' in live and 'here' in live, live)
+        colors = await page.evaluate('(() => { const d = window.__dd, c = (k) => d.kindOf({ kind: k }).color; return { art: c("artwork"), opening: c("opening"), live: c("livepaint"), show: c("exhibition"), gallery: c("gallery") } })()')
+        check('gold = new art, purple = opening, red = live painting, blue = exhibition, white = gallery', colors == {'art': '#ffd166', 'opening': '#c59bff', 'live': '#ff6b6b', 'show': '#6fb6ff', 'gallery': '#ffffff'}, colors)
 
-        # tap the globe -> place card
+        # zoom out to the region, then tap the map -> place card
+        await page.evaluate('window.__map.flyTo({ center: [-105.94, 35.69], zoom: 6 })')
+        await page.wait_for_timeout(300)
+        await page.screenshot(path=str(SHOTS / '02_region.png'))
         await page.evaluate('window.__stubTap = { lat: 35.7, lng: -105.9 }')
-        await page.mouse.click(195, 500)
+        await page.mouse.click(195, 420)
         await page.wait_for_timeout(700)
-        check('tapping the globe opens a place card', await page.is_visible('#placeSheet.show'))
+        check('tapping the map opens a place card', await page.is_visible('#placeSheet.show'))
         name = await page.text_content('#pName')
         check('place card names the nearest city', name.endswith('Santa Fe'), name)
         tiers = await page.eval_on_selector_all('#pTiers .chip', 'els => els.map(e => e.textContent)')
         check('room tiers from spot to world', len(tiers) == 5 and tiers[0].startswith('Spot') and tiers[-1].startswith('World'), tiers)
         n_items = await page.eval_on_selector_all('#pList .card', 'els => els.length')
-        check('place card lists what is happening there', n_items >= 3, n_items)
+        check('place card lists what is there', n_items >= 3, n_items)
         first = await page.text_content('#pList .card .t')
         check('posts from people come first, labeled with their section', (await page.text_content('#pList .card .tag')).startswith('💧'), first)
         await page.screenshot(path=str(SHOTS / '03_place.png'))
@@ -105,7 +167,8 @@ async def main():
         await page.screenshot(path=str(SHOTS / '04_item.png'))
         await page.click('#itemSheet [data-close="itemSheet"]')
 
-        # place chat
+        # place chat, tucked under the list
+        await page.click('.chat-more summary')
         await page.click('#pJoin')
         await page.wait_for_timeout(600)
         check('chat room opens', await page.is_visible('#chat.show'))
@@ -123,8 +186,13 @@ async def main():
         await page.click('#chBack')
         await page.wait_for_timeout(400)
 
-        # whole-world chat from the live pill: a sample person said hello there
-        await page.click('#livePill')
+        # whole-world chat: a sample person said hello there
+        await page.evaluate('window.__stubTap = { lat: 35.7, lng: -105.9 }')
+        await page.mouse.click(195, 420)
+        await page.wait_for_timeout(600)
+        await page.click('.chat-more summary')
+        await page.click('#pTiers .chip:last-child')
+        await page.click('#pJoin')
         await page.wait_for_timeout(600)
         texts = await page.eval_on_selector_all('#chList .bubble', 'els => els.map(e => e.textContent)')
         check('world chat shows recent messages from others', any('Albuquerque' in t for t in texts), texts)
@@ -133,8 +201,8 @@ async def main():
         await page.click('#aCancel')
         await page.click('#chBack')
 
-        # meet someone
-        await page.click('#meetBtn')
+        # meet someone (from the menu now)
+        await open_menu(page, 'meet')
         await page.wait_for_timeout(300)
         check('meet panel opens', await page.is_visible('#meet.show'))
         await page.click('#mAny')
@@ -157,9 +225,9 @@ async def main():
         await page.click('#dropBtn')
         await page.wait_for_timeout(400)
         check('drop composer opens', await page.is_visible('#dropSheet.show'))
-        await page.fill('#dText', 'Test drop: free show at the plaza')
+        await page.fill('#dText', 'Test drop: opening reception at the plaza')
         picked = await page.text_content('#dKinds .chip.on')
-        check('the section is picked from what you typed', 'Music' in picked, picked)
+        check('the section is picked from what you typed', 'Opening' in picked, picked)
         await page.click('#dMore summary')
         await page.click('#dWhen .chip:has-text("Tonight")')
         await page.fill('#dLink', 'tickets.example.com/show')
@@ -167,12 +235,12 @@ async def main():
         await page.click('#dGo')
         await page.wait_for_timeout(800)
         after = await page.evaluate('[...window.__dd.S.items.values()].filter(i => i.src === "drop").length')
-        check('drop posted and on the globe', after == before + 1, (before, after))
+        check('post is on the map', after == before + 1, (before, after))
         check('drop composer closes', not await page.is_visible('#dropSheet.show'))
         mine_drop = await page.evaluate('[...window.__dd.S.items.values()].find(i => i.title.startsWith("Test drop"))')
-        check('drop carries the safe link and kind', mine_drop and mine_drop['url'] == 'https://tickets.example.com/show' and mine_drop['kind'] == 'music', mine_drop)
+        check('drop carries the safe link and kind', mine_drop and mine_drop['url'] == 'https://tickets.example.com/show' and mine_drop['kind'] == 'opening', mine_drop)
 
-        # pick a spot on the globe for a drop
+        # pick a spot on the map for a post
         await page.click('#dropBtn')
         await page.click('#dMove')
         await page.wait_for_timeout(600)  # let the composer slide away first
@@ -183,19 +251,19 @@ async def main():
         await page.click('#dropSheet [data-close="dropSheet"]')
 
         chips = await page.evaluate('(() => [...document.querySelectorAll("#filters .chip")].filter(c => !c.hidden).map(c => c.dataset.f))()')
-        check('sections for food and places show up', 'food' in chips and 'places' in chips and 'night' in chips, chips)
-        await page.click('#filters [data-f="places"]')
+        check('art sections show up', all(k in chips for k in ['newart', 'openings', 'shows', 'live', 'sculpture', 'places', 'people', 'drops', 'saved']), chips)
+        await page.click('#filters [data-f="newart"]')
         await page.wait_for_timeout(300)
-        n_places = await page.evaluate('window.__dd.globe.__st.layers.pointsData.length')
-        check('places section shows only places', 0 < n_places < 40, n_places)
+        n_art = await page.evaluate('window.__dd.layersData.items.length')
+        check('New art shows only new art on the map', 7 <= n_art < 60, n_art)
         await page.click('#filters [data-f="all"]')
 
-        # heat map: now, or all time
+        # busiest: now, or all time
         await page.click('#heatBtn')
         await page.wait_for_timeout(500)
-        hm = await page.evaluate('(() => { const d = window.__dd; return { mode: d.S.heatMode, cells: d.S.heat.length, hexes: d.globe.__st.layers.hexBinPointsData.length, label: document.querySelector("#heatBtn").textContent } })()')
-        check('heat switch shows all-time popularity', hm['mode'] == 'all' and hm['cells'] > 20 and hm['hexes'] == hm['cells'] and 'all time' in hm['label'], hm)
-        await page.screenshot(path=str(SHOTS / '02b_heat_all_time.png'))
+        hm = await page.evaluate('(() => { const d = window.__dd; return { mode: d.S.heatMode, cells: d.S.heat.length, glow: d.layersData.heat.length, onMap: window.__map.sources["dd-heat"].data.features.length, label: document.querySelector("#heatBtn").textContent } })()')
+        check('busiest switch shows all-time popularity as a glow', hm['mode'] == 'all' and hm['cells'] > 20 and hm['glow'] == hm['cells'] == hm['onMap'] and 'all time' in hm['label'], hm)
+        await page.screenshot(path=str(SHOTS / '02b_busiest_all_time.png'))
         await page.click('#heatBtn')
         await page.wait_for_timeout(300)
         check('and back to right now', await page.evaluate('window.__dd.S.heatMode') == 'now')
@@ -212,10 +280,10 @@ async def main():
         await page.wait_for_timeout(500)
         check('Back closes the open screen and stays in the app', was_open and not await page.is_visible('#docs.show') and await page.is_visible('#dock'), page.url)
 
-        # chat button goes straight to your city's chat
-        await page.click('#chatBtn')
+        # Chat in the menu goes straight to your city's chat
+        await open_menu(page, 'chat')
         await page.wait_for_timeout(600)
-        check('chat button opens your city chat', await page.is_visible('#chat.show') and 'Santa Fe' in await page.text_content('#chat .p-title'), await page.text_content('#chat .p-title'))
+        check('menu chat opens your city chat', await page.is_visible('#chat.show') and 'Santa Fe' in await page.text_content('#chat .p-title'), await page.text_content('#chat .p-title'))
         await page.click('#chBack')
         await page.wait_for_timeout(300)
 
@@ -242,20 +310,16 @@ async def main():
         check('space listed', await page.evaluate('[...window.__dd.S.items.values()].some(i => i.title === "Test Studio" && i.price === "$20/hr")'))
 
         # filters
-        await page.click('#filters [data-f="nature"]')
-        await page.wait_for_timeout(2800)
-        only_nature = await page.evaluate('(() => { const v = [...window.__dd.S.items.values()]; return v.filter(i => ["quake","fire","storm","flood","volcano","ice","nature"].includes(i.kind)).length })()')
-        check('nature filter has items', only_nature > 10, only_nature)
-        await page.click('#filters [data-f="music"]')
+        await page.click('#filters [data-f="openings"]')
         await page.wait_for_timeout(400)
-        shown = await page.evaluate('(() => { const d = window.__dd; return { filter: d.S.filter, music: [...d.S.items.values()].filter(i => i.kind === "music").length } })()')
-        check('music category filters the globe', shown['filter'] == 'music' and shown['music'] > 0, shown)
+        shown = await page.evaluate('(() => { const d = window.__dd; return { filter: d.S.filter, dots: d.layersData.items.length, openings: [...d.S.items.values()].filter(i => i.kind === "opening").length } })()')
+        check('Openings filters the map', shown['filter'] == 'openings' and shown['openings'] > 0 and shown['dots'] == shown['openings'], shown)
         await page.click('#filters [data-f="all"]')
 
         # near me
         await page.click('#nearBtn')
         await page.wait_for_timeout(600)
-        check('near me opens your area', 'Within 100 miles' in await page.text_content('#pName'))
+        check('near me opens the area around you', 'Within 100 miles' in await page.text_content('#pName') or 'walk from you' in await page.text_content('#pName'), await page.text_content('#pName'))
         await page.click('#placeSheet [data-close="placeSheet"]')
 
         # menu, name, docs, contact
@@ -266,7 +330,8 @@ async def main():
         await page.wait_for_timeout(300)
         check('name change confirmed', 'Test Narwhal' in await page.text_content('#toast'))
         await page.click('[data-m="sources"]')
-        check('sources page lists the feeds', 'Bluesky' in await page.text_content('#docBody'))
+        src_doc = await page.text_content('#docBody')
+        check('sources page credits the gallery, OpenStreetMap and the post feeds', all(w in src_doc for w in ['Acosta Strong', 'OpenStreetMap', 'Bluesky']), src_doc[:200])
         await page.screenshot(path=str(SHOTS / '10_sources.png'))
         await page.click('#docBack')
         await page.click('#menuBtn')
@@ -276,16 +341,25 @@ async def main():
         await page.wait_for_timeout(400)
         check('contact message sent', 'Sent' in await page.text_content('#toast'))
 
-        # a small, older phone with big text: the way in still fits and works
+        # a small, older phone with big text: the map opens with no screen in the way, and the adult check still fits
         small = await b.new_context(viewport={'width': 320, 'height': 480}, device_scale_factor=2, is_mobile=True, has_touch=True)
         await small.route('https://cdn.jsdelivr.net/**', route_cdn)
         ps = await small.new_page()
         await ps.goto(base)
+        await ps.wait_for_timeout(1800)
+        check('small phone: straight onto the map', not await ps.is_visible('#gate') and await ps.is_visible('#placeSheet.show'))
+        await ps.click('#placeSheet [data-close="placeSheet"]')
+        await ps.wait_for_timeout(400)
+        await ps.click('#dropBtn')
         await ps.add_style_tag(content='html { font-size: 130%; } .ocard, .ocard * { font-size: 19px !important; }')
-        await ps.wait_for_timeout(600)
-        await ps.screenshot(path=str(SHOTS / '01c_gate_small_big_text.png'))
+        await ps.wait_for_timeout(400)
+        await ps.screenshot(path=str(SHOTS / '01f_adult_check_small_big_text.png'))
+        fit = await ps.evaluate('(() => { const r = document.querySelector("#enterBtn").getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && r.height >= 48 })()')
+        check('small phone with big text: the 18+ button is big and on screen', fit)
         await ps.click('#enterBtn')
-        check('small phone with big text can still get in', not await ps.is_visible('#gate'))
+        check('and one tap continues', not await ps.is_visible('#gate') and await ps.is_visible('#dropSheet.show'))
+        await ps.click('#dropSheet [data-close="dropSheet"]')
+        await ps.wait_for_timeout(400)
         edge = await ps.evaluate('(() => { const r = document.querySelector("#menuBtn").getBoundingClientRect(); const d = document.querySelector("#dock").getBoundingClientRect(); return { menuRight: r.right, dockLeft: d.left, dockRight: d.right, w: innerWidth } })()')
         check('on a small phone the menu button and the bottom bar stay on screen', edge['menuRight'] <= edge['w'] and edge['dockLeft'] >= 0 and edge['dockRight'] <= edge['w'], edge)
         await small.close()
@@ -299,17 +373,17 @@ async def main():
         await p2.wait_for_timeout(400)
         # quick post: one box, one button; a post about a place goes in its own section with its own color
         await p2.click('#dropBtn')
-        await p2.fill('#dText', 'Best tacos in town, cash only')
-        check('a restaurant post is sorted into Restaurant', 'Restaurant' in await p2.text_content('#dKinds .chip.on'), await p2.text_content('#dKinds .chip.on'))
+        await p2.fill('#dText', 'Our gallery just moved to the old adobe on the corner')
+        check('a post about a gallery is sorted into Gallery', 'Gallery' in await p2.text_content('#dKinds .chip.on'), await p2.text_content('#dKinds .chip.on'))
         check('time and link stay tucked away', not await p2.is_visible('#dLink'))
         await p2.click('#dGo')
         await p2.wait_for_timeout(700)
-        taco = await p2.evaluate('(() => { const d = window.__dd; const it = [...d.S.items.values()].find(i => i.title.startsWith("Best tacos")); return it && { kind: it.kind, days: (it.exp - Date.now()) / 864e5, color: d.globe.__st.calls.pointColor(it) } })()')
-        check('posted in two taps, stays a week, has the restaurant color', taco and taco['kind'] == 'restaurant' and taco['days'] > 6.9 and taco['color'] == '#ffa56b', taco)
+        taco = await p2.evaluate('(() => { const d = window.__dd; const it = [...d.S.items.values()].find(i => i.title.startsWith("Our gallery")); return it && { kind: it.kind, days: (it.exp - Date.now()) / 864e5, color: d.kindOf(it).color } })()')
+        check('posted in two taps, stays a week, shows as a white gallery dot', taco and taco['kind'] == 'gallery' and taco['days'] > 6.9 and taco['color'] == '#ffffff', taco)
         await p2.close()
 
         # groups: start one, a friend joins from the link, chat, meet another crew
-        await page.click('#groupsBtn')
+        await open_menu(page, 'groups')
         await page.wait_for_timeout(500)
         check('groups panel opens', await page.is_visible('#groups.show'))
         check('groups start empty', 'No groups yet' in await page.text_content('#grList'))
@@ -354,7 +428,7 @@ async def main():
         await page.click('#gMembersSheet button[data-close="gMembersSheet"]')
         await page.click('#gcBack')
         await page.wait_for_timeout(400)
-        await page.click('#groupsBtn')
+        await open_menu(page, 'groups')
         await page.wait_for_timeout(400)
         cards = await page.eval_on_selector_all('#grList .card .t', 'els => els.map(e => e.textContent)')
         check('your groups lists the crew and the mixer', 'Test Crew' in cards and any('×' in c for c in cards), cards)
@@ -369,7 +443,7 @@ async def main():
         await page.click('#grBack')
 
         # keep in touch after a 1-on-1
-        await page.click('#meetBtn')
+        await open_menu(page, 'meet')
         await page.click('#mAny')
         await page.wait_for_timeout(3300)
         check('paired again for keep-in-touch', await page.is_visible('#mKeep'))
@@ -378,7 +452,7 @@ async def main():
         check('keeping in touch makes you friends', 'friends now' in await page.text_content('#mList'))
         await page.click('#mLeave')
         await page.click('#mBack')
-        await page.click('#groupsBtn')
+        await open_menu(page, 'groups')
         await page.wait_for_timeout(400)
         cards = await page.eval_on_selector_all('#grList .card .t', 'els => els.map(e => e.textContent)')
         check('the friend chat is in your groups', any('&' in c for c in cards), cards)

@@ -3,23 +3,25 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-<title>DRIP DROP: what's happening on Earth right now</title>
-<meta name="description" content="A live globe of what's happening right now: events, people's posts, earthquakes, storms and launches. Drop what's going on near you, chat in any place, meet someone new. Free, anonymous, no sign-up.">
-<meta property="og:title" content="DRIP DROP: what's happening on Earth right now">
-<meta property="og:description" content="Watch the whole planet live. Drop what's happening near you, chat anywhere, meet someone new. No sign-up.">
+<title>ART DROP: discover art, explore galleries</title>
+<meta name="description" content="A live map of the art world, starting on Canyon Road in Santa Fe. See new artwork as it arrives, find galleries anywhere you zoom in, and walk to them. Free, no sign-up.">
+<meta property="og:title" content="ART DROP: discover art, explore galleries">
+<meta property="og:description" content="A live map of new artwork and galleries, starting on Canyon Road in Santa Fe. Free, no sign-up.">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://dripdrop-world.hytillidie.workers.dev/og.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="DRIP DROP: what's happening on Earth right now">
-<meta name="twitter:description" content="Watch the whole planet live. Drop what's happening near you, chat anywhere, meet someone new.">
+<meta name="twitter:title" content="ART DROP: discover art, explore galleries">
+<meta name="twitter:description" content="A live map of new artwork and galleries, starting on Canyon Road in Santa Fe.">
 <meta name="twitter:image" content="https://dripdrop-world.hytillidie.workers.dev/og.jpg">
 <meta name="theme-color" content="#04182b">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5/dist/maplibre-gl.css" crossorigin>
 <link rel="modulepreload" href="app.js">
 <link rel="modulepreload" href="places.js">
 <link rel="modulepreload" href="moderation.js">
@@ -48,36 +50,41 @@
   button, input, textarea, select { font: inherit; color: inherit; }
   a { color: var(--aqua); }
   [hidden] { display: none !important; }
-  #globe { position: fixed; inset: 0; touch-action: none; opacity: 0; transition: opacity 0.7s ease; }
+  #globe { position: fixed; top: 0; right: 0; bottom: 0; left: 0; opacity: 0; transition: opacity 0.7s ease; }
   #globe.ready { opacity: 1; }
-  /* The water behind the globe: deep blue, slow drifting light, a few rising bubbles. Pure CSS, no images. */
-  .sea { position: fixed; top: 0; right: 0; bottom: 0; left: 0; overflow: hidden; pointer-events: none;
-    background: radial-gradient(90% 60% at 50% -10%, #1b86c9 0%, rgba(27,134,201,0) 60%), linear-gradient(180deg, #0a4d8c 0%, #06305f 38%, #031a38 72%, #020b16 100%); }
-  .sea i { position: absolute; border-radius: 50%; opacity: 0.5; will-change: transform; }
-  .sea i:nth-child(1) { width: 88vmax; height: 42vmax; left: -29vmax; top: -12vmax; background: radial-gradient(closest-side, #35c8f2 0%, rgba(53,200,242,0.85) 35%, rgba(53,200,242,0) 100%); animation: drift 26s ease-in-out infinite alternate; }
-  .sea i:nth-child(2) { width: 75vmax; height: 38vmax; right: -31vmax; top: 18vmax; background: radial-gradient(closest-side, #1f7fd6 0%, rgba(31,127,214,0.85) 35%, rgba(31,127,214,0) 100%); animation: drift 34s ease-in-out infinite alternate-reverse; }
-  .sea i:nth-child(3) { width: 100vmax; height: 38vmax; left: -20vmax; bottom: -20vmax; background: radial-gradient(closest-side, #0c3f86 0%, rgba(12,63,134,0.85) 35%, rgba(12,63,134,0) 100%); opacity: 0.6; animation: drift 40s ease-in-out infinite alternate; }
-  .sea b { position: absolute; bottom: -24px; width: 10px; height: 10px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.5);
-    background: radial-gradient(circle at 30% 30%, rgba(255,255,255,0.7), rgba(255,255,255,0.05) 60%); opacity: 0; animation: rise 16s linear infinite; }
-  .sea b:nth-of-type(1) { left: 8%; animation-delay: 0s; } .sea b:nth-of-type(2) { left: 22%; width: 6px; height: 6px; animation-delay: 5s; animation-duration: 19s; }
-  .sea b:nth-of-type(3) { left: 71%; width: 14px; height: 14px; animation-delay: 2s; animation-duration: 22s; } .sea b:nth-of-type(4) { left: 88%; width: 7px; height: 7px; animation-delay: 9s; }
-  .sea b:nth-of-type(5) { left: 47%; width: 5px; height: 5px; animation-delay: 12s; animation-duration: 25s; } .sea b:nth-of-type(6) { left: 60%; animation-delay: 7s; animation-duration: 18s; }
-  @keyframes drift { from { transform: translate3d(0, 0, 0) scale(1); } to { transform: translate3d(9vmax, 5vmax, 0) scale(1.15); } }
-  @keyframes rise { 0% { transform: translate3d(0, 0, 0); opacity: 0; } 10% { opacity: 0.55; } 85% { opacity: 0.4; } 100% { transform: translate3d(3vw, -112vh, 0); opacity: 0; } }
-  @media (prefers-reduced-motion: reduce) { .sea i, .sea b { animation: none; } .sea b { display: none; } }
-  /* Small always-visible glass gets a sea-tinted fill, no live blur (a live blur is redone on every frame the globe moves).
-     Only the big cards keep the real blur, and html.lite (slow phones) turns that off too. */
-  .glass {
-    background: var(--glass), rgba(18, 104, 172, 0.5); border: 1px solid var(--line);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 12px 34px rgba(0, 0, 0, 0.35);
-  }
-  .panel .glass { background: var(--glass); }
-  .sheet.glass, .ocard.glass { background: var(--glass), linear-gradient(180deg, rgba(22, 96, 150, 0.86), rgba(6, 36, 66, 0.94)); }
-  .toast.glass, .banner.glass { background: var(--glass), rgba(12, 70, 118, 0.88); }
-  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-    html:not(.lite) .sheet.glass, html:not(.lite) .ocard.glass { background: linear-gradient(180deg, rgba(18, 62, 96, 0.7), rgba(5, 26, 46, 0.86)); backdrop-filter: blur(16px) saturate(150%); -webkit-backdrop-filter: blur(16px) saturate(150%); }
-  }
-  html.lite .sea i { animation: none; }
+  /* Behind the globe: plain deep blue, nothing moving. */
+  .sea { position: fixed; top: 0; right: 0; bottom: 0; left: 0; pointer-events: none; background: radial-gradient(80% 60% at 50% 45%, #0b2740 0%, #061624 60%, #030b14 100%); }
+  /* the map library's own corner pieces: keep the credit, tuck it above the bottom bar */
+  .maplibregl-ctrl-bottom-right, .maplibregl-ctrl-bottom-left { bottom: calc(var(--bot) + 96px); z-index: 1; }
+  .maplibregl-ctrl-attrib.maplibregl-compact { background: rgba(6, 22, 36, 0.8); color: var(--muted); }
+  .maplibregl-ctrl-attrib a { color: var(--ink); }
+  .maplibregl-ctrl-attrib-button { filter: invert(1); opacity: 0.7; }
+  body.sheet-open .maplibregl-ctrl-bottom-right, body.sheet-open .maplibregl-ctrl-bottom-left { opacity: 0; pointer-events: none; }
+  .maplibregl-canvas { outline: none; }
+  /* ripples: a ring or two growing out of a spot on the map */
+  .rip { width: 0; height: 0; pointer-events: none; }
+  .rip::before, .rip::after { content: ""; position: absolute; left: -20px; top: -20px; width: 40px; height: 40px; border-radius: 50%; border: 2px solid var(--c, #fff); opacity: 0; animation: rip 2.2s var(--ease) infinite; }
+  .rip::after { animation-delay: 1.1s; }
+  .rip.slow::before, .rip.slow::after { animation-duration: 3.2s; } .rip.slow::after { animation-delay: 1.6s; }
+  .rip.tap::before, .rip.tap::after { animation-duration: 0.7s; animation-iteration-count: 2; } .rip.tap::after { display: none; }
+  @keyframes rip { from { transform: scale(0.25); opacity: 0.9; } to { transform: scale(1.5); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .rip::before, .rip::after { animation: none; opacity: 0.6; transform: scale(0.6); } .rip::after { display: none; } }
+  /* artwork: thumbnails, the big picture, the new-art grid */
+  .card .k.th { object-fit: cover; padding: 0; width: 54px; height: 54px; background: rgba(255,255,255,0.06); }
+  .tag.art { background: rgba(255, 209, 102, 0.2); color: #ffe7a8; }
+  .art-img { display: block; width: 100%; max-height: 46vh; object-fit: contain; border-radius: var(--r-md); background: rgba(0,0,0,0.25); margin: 0 0 12px; }
+  .facts .artist { font-size: var(--fs-15); } .facts .price { font-size: var(--fs-17); color: #ffe7a8; }
+  .art-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .art-card { appearance: none; border: 1px solid var(--line); border-radius: var(--r-md); background: rgba(255,255,255,0.05); color: var(--ink); padding: 0 0 10px; text-align: left; cursor: pointer; overflow: hidden; display: block; font: inherit; }
+  .art-card img, .art-card .ph { display: block; width: 100%; aspect-ratio: 1 / 1; object-fit: cover; background: rgba(0,0,0,0.25); }
+  .art-card .ph { display: grid; place-items: center; font-size: 34px; }
+  .art-card .t { display: block; font-weight: 700; font-size: var(--fs-14); line-height: 1.25; padding: 8px 10px 2px; }
+  .art-card .m { display: block; font-size: var(--fs-13); color: var(--muted); padding: 0 10px; } .art-card .m b { color: #ffe7a8; }
+  .art-card:active { transform: scale(0.98); }
+  .menu-head { font-size: var(--fs-12); font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin: 12px 2px 0; }
+  .chat-more { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 4px; }
+  .chat-more summary { cursor: pointer; font-size: var(--fs-14); color: var(--muted); padding: 12px 0; }
+  html.lite .sea i { animation: none; }  html.lite .sea i { animation: none; }
   .icon.glass { background: var(--glass); }
   .solid { background: linear-gradient(180deg, rgba(14, 52, 82, 0.96), rgba(4, 22, 40, 0.97)); border: 1px solid var(--line); box-shadow: inset 0 1px 0 rgba(255,255,255,0.25), 0 16px 40px rgba(0,0,0,0.45); }
 
@@ -317,44 +324,42 @@
     <symbol id="drop" viewBox="0 0 64 64"><path d="M32 4C32 4 12 28 12 40a20 20 0 0 0 40 0C52 28 32 4 32 4z" fill="url(#dg)"/><ellipse cx="25" cy="38" rx="4" ry="7" fill="#fff" opacity=".7"/></symbol>
   </defs>
 </svg>
-<div class="sea" aria-hidden="true"><i></i><i></i><i></i><b></b><b></b><b></b><b></b><b></b><b></b></div>
-<div id="globe" aria-label="Live globe of what's happening"></div>
+<div class="sea" aria-hidden="true"></div>
+<div id="globe" aria-label="Live map of the art world"></div>
 <div class="places" id="placeList" hidden></div>
 
 <header class="top">
-  <div class="logo"><svg width="22" height="22"><use href="#drop"/></svg><span>DRIP DROP</span></div>
-  <div class="pill glass" id="livePill" role="button" tabindex="0" aria-label="People online"><span class="dot off" id="liveDot"></span><span id="liveText">Connecting…</span></div>
+  <div class="logo"><svg width="22" height="22"><use href="#drop"/></svg><span>ART DROP</span></div>
+  <div class="pill glass" id="livePill" role="button" tabindex="0" aria-label="New art"><span class="dot off" id="liveDot"></span><span id="liveText">Connecting…</span></div>
   <button class="icon glass" id="menuBtn" aria-label="Menu">☰</button>
 </header>
-<div class="ticker glass" id="ticker" role="button" tabindex="0" aria-label="Latest from around the world"><b><i></i>LIVE</b><span id="tickText">Tuning in to the planet…</span></div>
+<div class="ticker glass" id="ticker" role="button" tabindex="0" aria-label="Latest on the map"><b><i></i>NEW</b><span id="tickText">Finding what's new…</span></div>
 <nav class="chips" id="filters" aria-label="Show">
   <button class="chip on" data-f="all">🌍 All <small id="cAll"></small></button>
-  <button class="chip" data-f="events">🎉 Events <small id="cEvents"></small></button>
-  <button class="chip" data-f="music">🎵 Music <small id="cMusic"></small></button>
-  <button class="chip" data-f="arts">🎨 Arts <small id="cArts"></small></button>
-  <button class="chip" data-f="sports">🏟️ Sports <small id="cSports"></small></button>
-  <button class="chip" data-f="food">🍜 Food <small id="cFood"></small></button>
-  <button class="chip" data-f="night">🪩 Nightlife <small id="cNight"></small></button>
-  <button class="chip" data-f="parks">🌳 Parks &amp; outdoors <small id="cParks"></small></button>
-  <button class="chip" data-f="biz">🏪 Business <small id="cBiz"></small></button>
-  <button class="chip" data-f="places">📌 Places <small id="cPlaces"></small></button>
-  <button class="chip" data-f="news">📣 News <small id="cNews"></small></button>
-  <button class="chip" data-f="nature">🌋 Earth <small id="cNature"></small></button>
-  <button class="chip" data-f="people">💬 People <small id="cPeople"></small></button>
+  <button class="chip" data-f="newart">🖼️ New art <small id="cNewart"></small></button>
+  <button class="chip" data-f="openings">🥂 Openings <small id="cOpenings"></small></button>
+  <button class="chip" data-f="shows">🏛️ Exhibitions <small id="cShows"></small></button>
+  <button class="chip" data-f="live">🎨 Live painting <small id="cLive"></small></button>
+  <button class="chip" data-f="sculpture">🗿 Sculpture <small id="cSculpture"></small></button>
+  <button class="chip" data-f="places">📍 Galleries &amp; studios <small id="cPlaces"></small></button>
+  <button class="chip" data-f="people">💬 Art talk <small id="cPeople"></small></button>
   <button class="chip" data-f="drops">💧 Posts <small id="cDrops"></small></button>
+  <button class="chip" data-f="saved">♡ Saved <small id="cSaved"></small></button>
 </nav>
 <div class="banner glass" id="banner" hidden><span id="bannerText"></span><button id="bannerX" aria-label="Dismiss">×</button></div>
 <div class="demo" id="demoNote" hidden>Preview with sample data. The live site uses real feeds.</div>
 <button class="heat-btn glass" id="heatBtn" aria-pressed="false">🔥 Busiest: now</button>
-<div class="hint" id="hint"><span class="h-see">👆 Spin the globe · tap any glowing spot</span><span class="h-pick">👆 Now tap the globe to choose the spot</span></div>
+<div class="hint" id="hint"><span class="h-see">👆 Tap a dot or a gallery · pinch to zoom</span><span class="h-pick">👆 Now tap the map to choose the spot</span></div>
 
 <nav class="dock glass" id="dock">
   <button id="nearBtn"><span>📍</span>Near me</button>
-  <button id="chatBtn"><span>💬</span>Chat</button>
-  <button class="main" id="dropBtn"><span>💧</span>Drop</button>
-  <button id="meetBtn"><span>👋</span>Meet</button>
-  <button id="groupsBtn"><span>👥</span>Groups<i class="badge" id="gBadge" hidden></i></button>
+  <button id="artBtn"><span>🖼️</span>New art</button>
+  <button class="main" id="dropBtn"><span>＋</span>Post</button>
+  <button id="galBtn"><span>🏛️</span>Galleries</button>
+  <button id="canyonBtn"><span>🎨</span>Canyon Rd</button>
 </nav>
+<!-- chat, Meet and groups are opened from the menu; these keep their handlers and the unread count -->
+<div hidden><button id="chatBtn"></button><button id="meetBtn"></button><button id="groupsBtn"><i class="badge" id="gBadge" hidden></i></button></div>
 
 <!-- place card -->
 <section class="sheet glass" id="placeSheet" aria-label="Place">
@@ -364,14 +369,17 @@
     <div><h2 id="pName"></h2><div class="sub" id="pSub"></div></div>
     <button class="icon x" data-close="placeSheet" aria-label="Close">×</button>
   </div>
-  <div class="sub" style="margin:12px 0 -6px">💬 Chat rooms for this place. Pick one, small to big:</div>
-  <div class="tiers" id="pTiers"></div>
   <div class="row">
-    <button class="btn primary grow" id="pJoin">💬 Join the chat</button>
-    <button class="btn" id="pDrop">💧 Drop here</button>
+    <a class="btn primary grow" id="pDir" target="_blank" rel="noopener noreferrer" hidden>🚶 Walk here</a>
+    <button class="btn grow" id="pDrop">＋ Post here</button>
     <button class="btn" id="pShare" aria-label="Share">↗</button>
   </div>
-  <div class="body"><ul class="list" id="pList"></ul><button class="btn small more-btn" id="pMore" hidden>Show more</button></div>
+  <div class="body"><ul class="list" id="pList"></ul><button class="btn small more-btn" id="pMore" hidden>Show more</button>
+    <details class="chat-more" id="pChat"><summary>💬 Chat about this place (adults)</summary>
+      <div class="tiers" id="pTiers"></div>
+      <div class="row"><button class="btn grow" id="pJoin">💬 Join the chat</button></div>
+    </details>
+  </div>
 </section>
 
 <!-- one item -->
@@ -383,6 +391,7 @@
     <button class="icon x" data-close="itemSheet" aria-label="Close">×</button>
   </div>
   <div class="body">
+    <img class="art-img" id="iImg" alt="" hidden referrerpolicy="no-referrer" decoding="async">
     <div class="item-title" id="iTitle"></div>
     <div class="facts" id="iFacts"></div>
     <div class="row" id="iActions"></div>
@@ -390,14 +399,29 @@
   </div>
 </section>
 
+<!-- galleries in view -->
+<section class="sheet glass" id="galSheet" aria-label="Galleries">
+  <div class="grab" data-close="galSheet"></div>
+  <div class="head"><div class="flag">🏛️</div><div><h2>Galleries here</h2><div class="sub" id="galSub"></div></div><button class="icon x" data-close="galSheet" aria-label="Close">×</button></div>
+  <div class="row"><a class="btn primary grow" id="galWalk" target="_blank" rel="noopener noreferrer" hidden></a></div>
+  <div class="body"><ul class="list" id="galList"></ul><div class="src-note">Galleries and museums come from OpenStreetMap. Move the map and this list follows.</div></div>
+</section>
+
+<!-- newest artwork -->
+<section class="sheet glass" id="artSheet" aria-label="New art">
+  <div class="grab" data-close="artSheet"></div>
+  <div class="head"><div class="flag">🖼️</div><div><h2>New art</h2><div class="sub" id="artSub"></div></div><button class="icon x" data-close="artSheet" aria-label="Close">×</button></div>
+  <div class="body"><div class="art-grid" id="artGrid"></div></div>
+</section>
+
 <!-- drop composer -->
 <section class="sheet glass" id="dropSheet" aria-label="Drop something">
   <div class="grab" data-close="dropSheet"></div>
   <div class="head"><svg width="34" height="34"><use href="#drop"/></svg><div><h2>Put it on the map</h2><div class="sub">One line is enough. Everyone nearby sees it.</div></div><button class="icon x" data-close="dropSheet" aria-label="Close">×</button></div>
   <div class="body">
-    <label class="field"><span>What's happening, or what's good here?</span><textarea class="input" id="dText" maxlength="140" placeholder="Rooftop show at 9, free entry · Best tacos in town · Trail is clear and the aspens are gold"></textarea><div class="count" id="dCount">0/140</div></label>
+    <label class="field"><span>What should people see?</span><textarea class="input" id="dText" maxlength="140" placeholder="Opening reception tonight 5 to 7 · New landscapes just hung · Painting live outside until 3"></textarea><div class="count" id="dCount">0/140</div></label>
     <div class="field"><span>Section <small id="dAuto" class="auto"></small></span><div class="opts hscroll" id="dKinds"></div></div>
-    <div class="field"><div class="where"><b id="dWhere">Your area</b><button class="btn small" id="dMove">Pick on globe</button></div></div>
+    <div class="field"><div class="where"><b id="dWhere">Your area</b><button class="btn small" id="dMove">Pick on map</button></div></div>
     <button class="btn primary wide" id="dGo" style="margin-top:12px">Post it</button>
     <details class="more" id="dMore"><summary>More options: time and link</summary>
       <div class="field"><span>When?</span><div class="opts" id="dWhen"></div><input class="input" type="datetime-local" id="dPick" hidden></div>
@@ -419,7 +443,7 @@
       <label class="field" style="width:110px"><span>Fits</span><input class="input" id="sCap" inputmode="numeric" maxlength="6" placeholder="12"></label>
     </div>
     <label class="field"><span>What's it like?</span><textarea class="input" id="sText" maxlength="300" placeholder="Sunny painting studio, easels, sink, 24/7 access…"></textarea></label>
-    <div class="field"><span>Where?</span><div class="where"><b id="sWhere">Your area</b><button class="btn small" id="sMove">Pick on globe</button></div></div>
+    <div class="field"><span>Where?</span><div class="where"><b id="sWhere">Your area</b><button class="btn small" id="sMove">Pick on map</button></div></div>
     <label class="field"><span>Booking link: your site, Instagram, calendar (optional)</span><input class="input" id="sLink" inputmode="url" placeholder="https://…" maxlength="300"></label>
     <button class="btn primary wide" id="sGo" style="margin-top:14px">List it</button>
     <div class="note">People reach you through your link or the space's chat.</div>
@@ -434,7 +458,7 @@
     <label class="field"><span>Group name</span><input class="input" id="gnName" maxlength="40" placeholder="Night Owls, Canyon Rd Painters, Sunday Hoops…"></label>
     <div class="field"><span>Icon</span><div class="emoji-grid" id="gnEmojis"></div></div>
     <div class="field"><span>Who can join?</span><div class="opts" id="gnType"></div></div>
-    <div class="field" id="gnWhereRow" hidden><span>Where does it meet?</span><div class="where"><b id="gnWhere">Your area</b><button class="btn small" id="gnMove">Pick on globe</button></div></div>
+    <div class="field" id="gnWhereRow" hidden><span>Where does it meet?</span><div class="where"><b id="gnWhere">Your area</b><button class="btn small" id="gnMove">Pick on map</button></div></div>
     <button class="btn primary wide" id="gnGo" style="margin-top:14px">Start group</button>
     <div class="note">Groups are for friends meeting friends: invite your people with a link, then tap “Meet another crew” to match with another group. Same rules as everywhere: no links, socials or phone numbers in chat.</div>
   </div>
@@ -450,7 +474,7 @@
 <!-- contact -->
 <section class="sheet glass" id="contactSheet" aria-label="Contact">
   <div class="grab" data-close="contactSheet"></div>
-  <div class="head"><div class="flag">✉️</div><div><h2>Contact DRIP DROP</h2><div class="sub">Feedback, problems, takedown requests, business</div></div><button class="icon x" data-close="contactSheet" aria-label="Close">×</button></div>
+  <div class="head"><div class="flag">✉️</div><div><h2>Contact ART DROP</h2><div class="sub">Feedback, problems, takedown requests, business</div></div><button class="icon x" data-close="contactSheet" aria-label="Close">×</button></div>
   <div class="body">
     <div class="field"><span>About</span><div class="opts" id="cKinds"></div></div>
     <label class="field"><span>Message</span><textarea class="input" id="cText" maxlength="1500" placeholder="Tell us what's up. For a takedown, say what and where."></textarea></label>
@@ -555,7 +579,7 @@
 <section class="panel" id="docs" aria-label="Info">
   <div class="p-head glass">
     <button class="icon" id="docBack" aria-label="Back">‹</button>
-    <div class="p-title"><div id="docTitle">DRIP DROP</div><div class="sub" id="docSub"></div></div>
+    <div class="p-title"><div id="docTitle">ART DROP</div><div class="sub" id="docSub"></div></div>
   </div>
   <div class="p-body"><div class="doc" id="docBody"></div></div>
 </section>
@@ -586,14 +610,14 @@
 <!-- first visit: one tap to get in -->
 <div class="overlay" id="gate" hidden>
   <div class="ocard glass">
-    <div class="logo"><svg width="30" height="30"><use href="#drop"/></svg><span>DRIP DROP</span></div>
-    <p class="tagline">See what's happening around you and around the world, and chat with the people there.</p>
-    <button class="btn primary wide enter" id="enterBtn" style="margin-top:14px">I'm 18 or older · Enter</button>
-    <p class="fine">Adults only. By entering you agree to the <a href="terms.html" target="_blank" rel="noopener">Terms</a> and <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.</p>
+    <div class="logo"><svg width="30" height="30"><use href="#drop"/></svg><span>ART DROP</span></div>
+    <p class="tagline">Chat and posting are for adults.</p>
+    <button class="btn primary wide enter" id="enterBtn" style="margin-top:14px">I'm 18 or older · Continue</button>
+    <button class="btn ghost wide" id="gateNo" style="margin-top:8px">Not now</button>
+    <p class="fine">By continuing you agree to the <a href="terms.html" target="_blank" rel="noopener">Terms</a> and <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.</p>
     <ul class="rules">
-      <li>Free. No sign-up, no profile, no app to install.</li>
-      <li>Tap any place to see what's going on and join its chat</li>
-      <li>Start a group chat with your friends and family</li>
+      <li>Looking around the map is open to everyone.</li>
+      <li>You stay anonymous. No sign-up, no profile.</li>
       <li>Be kind. No links or phone numbers in chat.</li>
     </ul>
   </div>
@@ -628,7 +652,7 @@
   setTimeout(function () { if (!window.__ddBoot && box) box.hidden = false; }, 12000);
 })();
 </script>
-<script async crossorigin src="https://cdn.jsdelivr.net/npm/globe.gl@2/dist/globe.gl.min.js" onload="window.__ddGlobe&&window.__ddGlobe()" onerror="window.__ddGlobeErr=1;window.__ddGlobe&&window.__ddGlobe()"></script>
+<script async crossorigin src="https://cdn.jsdelivr.net/npm/maplibre-gl@5/dist/maplibre-gl.js" onload="window.__ddGlobe&&window.__ddGlobe()" onerror="window.__ddGlobeErr=1;window.__ddGlobe&&window.__ddGlobe()"></script>
 <script type="module" src="app.js"></script>
 </body>
 </html>
