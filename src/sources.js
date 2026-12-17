@@ -97,8 +97,9 @@ export function artParts(raw) {
   let cut = -1, skip = 0;
   for (const m of name.matchAll(/\s+(?:[–—-]\s*)?by\s+/gi)) { cut = m.index; skip = m[0].length; } // the last "by"
   if (cut < 0) { const m = /\s[–—-]\s+(?=[^–—-]+$)/.exec(name); if (m) { cut = m.index; skip = m[0].length; } } // or the last dash
-  if (cut < 1) return [unq(name), ''];
-  return [unq(name.slice(0, cut)), name.slice(cut + skip).trim()];
+  const tidy = (t) => { const u = unq(t); return (u.match(/[“”"]/g) || []).length % 2 ? u.replace(/[“”"]/g, '') : u; }; // a quote mark left without its pair
+  if (cut < 1) return [tidy(name), ''];
+  return [tidy(name.slice(0, cut)), name.slice(cut + skip).trim()];
 }
 /** A picture sized for a phone (about 600 px wide) when the website offers one, so the full-size photo is not downloaded. */
 export function artImg(im) {

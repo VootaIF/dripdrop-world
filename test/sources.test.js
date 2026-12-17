@@ -144,6 +144,7 @@ test('acosta strong: new artwork becomes map items with title, artist, price and
   assert.deepEqual(out.slice(3).map((i) => [i.title, i.who]), [['Face Reflections (Mexico)', 'Bill Baker'], ['End of Days', 'Jim Jennings'], ['Time Worn', 'David Kassan'], ['Outrider – Study', 'Brad Richards']]);
   assert.deepEqual(S.artParts('“STAND BY ME” – BY  SOME ARTIST'), ['STAND BY ME', 'SOME ARTIST']);
   assert.deepEqual(S.artParts('Untitled'), ['Untitled', '']);
+  assert.deepEqual(S.artParts('#50 &#8211; &#8220;TAOS MORADA IN THE SUMMER&#8221; By Evelyne Boren'), ['#50 – TAOS MORADA IN THE SUMMER', 'Evelyne Boren']);
   assert.equal(S.artImg({ src: 'https://x.test/a.jpg', srcset: 'https://x.test/a-150.jpg 150w, https://x.test/a-300.jpg 300w' }), 'https://x.test/a-300.jpg', 'the biggest when all are small');
   assert.deepEqual(S.normAcosta({ message: 'error' }, NOW), []);
   assert.equal(S.normAcosta(j('acosta.json'), NOW + 36e5)[0].exp, a.exp, 'an unchanged piece is not re-sent every hour');
