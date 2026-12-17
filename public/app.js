@@ -988,6 +988,17 @@ $('chatBtn').onclick = () => {
   openRoom(r ? r.key : 'w');
 };
 
+// A picture that will not load (the gallery's site is down, or it moved) steps aside for the plain icon.
+document.addEventListener('error', (e) => {
+  const t = e.target;
+  if (!t || t.tagName !== 'IMG') return;
+  if (t.id === 'iImg') { t.hidden = true; return; }
+  if (!t.closest('.card, .art-card')) return;
+  const ph = document.createElement('span');
+  ph.className = t.classList.contains('th') ? 'k' : 'ph'; ph.textContent = '🖼️';
+  t.replaceWith(ph);
+}, true);
+
 /* ------------------------------------------------------------ new art */
 // the gallery's own pieces first (newest first), then what people posted about new work
 const newestArt = () => [...S.items.values()].filter((it) => FILTERS.newart(it) && !hiddenItems.has(it.id)).sort((a, b) => (b.kind === 'artwork') - (a.kind === 'artwork') || b.ts - a.ts);

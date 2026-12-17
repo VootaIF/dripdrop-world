@@ -121,14 +121,14 @@ test('geoparse basics', () => {
 
 test('acosta strong: new artwork becomes map items with title, artist, price and photo', () => {
   const out = S.normAcosta(j('acosta.json'), NOW);
-  assert.deepEqual(out.map((i) => i.id), ['acosta:99111', 'acosta:99002', 'acosta:97000'], 'sold pieces are left out');
+  assert.deepEqual(out.map((i) => i.id), ['acosta:99111', 'acosta:99002', 'acosta:97000', 'acosta:99109', 'acosta:99099', 'acosta:99090', 'acosta:99080'], 'sold pieces and whole-collection pages are left out');
   const a = out[0];
   assert.equal(a.title, 'Rez Dogs in Moonlit Flurry');
   assert.equal(a.who, 'Blair Robbins');
   assert.equal(a.kind, 'artwork');
   assert.equal(a.price, '$2,800');
   assert.equal(a.text, '12x16x2.5, mixed media on panel');
-  assert.equal(a.img, 'https://acostastrong.com/app/wp-content/uploads/2026/12/IMG_8488.jpg');
+  assert.equal(a.img, 'https://acostastrong.com/app/wp-content/uploads/2026/12/IMG_8488-600x800.jpg', 'a phone-sized picture, not the full-size photo');
   assert.equal(a.url, 'https://acostastrong.com/product/rez-dogs-in-moonlit-flurry-by-blair-robbins/');
   assert.equal(a.place, 'Acosta Strong Fine Art');
   assert.ok(Math.abs(a.lat - 35.68) < 0.02 && Math.abs(a.lng + 105.93) < 0.02, 'placed on Canyon Road');
@@ -140,6 +140,11 @@ test('acosta strong: new artwork becomes map items with title, artist, price and
   assert.equal(b.title, 'Untitled bronze');
   assert.equal(b.price, undefined, 'no price shown when the site has none');
   assert.equal(b.img, undefined, 'only real https pictures');
+  // the gallery writes titles several ways
+  assert.deepEqual(out.slice(3).map((i) => [i.title, i.who]), [['Face Reflections (Mexico)', 'Bill Baker'], ['End of Days', 'Jim Jennings'], ['Time Worn', 'David Kassan'], ['Outrider – Study', 'Brad Richards']]);
+  assert.deepEqual(S.artParts('“STAND BY ME” – BY  SOME ARTIST'), ['STAND BY ME', 'SOME ARTIST']);
+  assert.deepEqual(S.artParts('Untitled'), ['Untitled', '']);
+  assert.equal(S.artImg({ src: 'https://x.test/a.jpg', srcset: 'https://x.test/a-150.jpg 150w, https://x.test/a-300.jpg 300w' }), 'https://x.test/a-300.jpg', 'the biggest when all are small');
   assert.deepEqual(S.normAcosta({ message: 'error' }, NOW), []);
   assert.equal(S.normAcosta(j('acosta.json'), NOW + 36e5)[0].exp, a.exp, 'an unchanged piece is not re-sent every hour');
 });

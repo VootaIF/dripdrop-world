@@ -13,7 +13,8 @@
   "images": [
    {
     "src": "https://acostastrong.com/app/wp-content/uploads/2026/12/IMG_8488.jpg",
-    "thumbnail": "https://acostastrong.com/app/wp-content/uploads/2026/12/IMG_8488.jpg"
+    "thumbnail": "https://acostastrong.com/app/wp-content/uploads/2026/12/IMG_8488.jpg",
+    "srcset": "https://acostastrong.com/app/wp-content/uploads/2026/12/IMG_8488.jpg 1536w, https://acostastrong.com/app/wp-content/uploads/2026/12/IMG_8488-225x300.jpg 225w, https://acostastrong.com/app/wp-content/uploads/2026/12/IMG_8488-768x1024.jpg 768w, https://acostastrong.com/app/wp-content/uploads/2026/12/IMG_8488-600x800.jpg 600w, https://acostastrong.com/app/wp-content/uploads/2026/12/IMG_8488-100x100.jpg 100w"
    }
   ],
   "categories": [
@@ -28,7 +29,7 @@
  },
  {
   "id": 99002,
-  "name": "\u201cRain Over Pedernal\u201d by Rick Young",
+  "name": "“Rain Over Pedernal” by Rick Young",
   "permalink": "https://acostastrong.com/product/rain-over-pedernal-by-rick-young/",
   "short_description": "<p>Oil on canvas, 12 x 12 inches</p>",
   "prices": {
@@ -47,7 +48,7 @@
  },
  {
   "id": 98000,
-  "name": "\u201cSOLD PIECE\u201d BY SOMEONE",
+  "name": "“SOLD PIECE” BY SOMEONE",
   "permalink": "https://acostastrong.com/product/sold/",
   "short_description": "",
   "prices": {
@@ -72,5 +73,101 @@
    }
   ],
   "is_in_stock": true
+ },
+ {
+  "id": 99109,
+  "name": "FACE REFLECTIONS (Mexico) – BILL BAKER",
+  "permalink": "https://acostastrong.com/product/p99109/",
+  "short_description": "",
+  "prices": {
+   "price": "150000",
+   "currency_code": "USD",
+   "currency_minor_unit": 2,
+   "currency_prefix": "$"
+  },
+  "images": [
+   {
+    "src": "https://acostastrong.com/app/wp-content/uploads/2026/12/p99109.jpg",
+    "thumbnail": "https://acostastrong.com/app/wp-content/uploads/2026/12/p99109.jpg"
+   }
+  ],
+  "is_in_stock": true
+ },
+ {
+  "id": 99099,
+  "name": "END OF DAYS &#8211; By Jim Jennings",
+  "permalink": "https://acostastrong.com/product/p99099/",
+  "short_description": "",
+  "prices": {
+   "price": "240000",
+   "currency_code": "USD",
+   "currency_minor_unit": 2,
+   "currency_prefix": "$"
+  },
+  "images": [
+   {
+    "src": "https://acostastrong.com/app/wp-content/uploads/2026/12/p99099.jpg",
+    "thumbnail": "https://acostastrong.com/app/wp-content/uploads/2026/12/p99099.jpg"
+   }
+  ],
+  "is_in_stock": true
+ },
+ {
+  "id": 99090,
+  "name": "TIME WORN By David Kassan",
+  "permalink": "https://acostastrong.com/product/p99090/",
+  "short_description": "",
+  "prices": {
+   "price": "250000",
+   "currency_code": "USD",
+   "currency_minor_unit": 2,
+   "currency_prefix": "$"
+  },
+  "images": [
+   {
+    "src": "https://acostastrong.com/app/wp-content/uploads/2026/12/p99090.jpg",
+    "thumbnail": "https://acostastrong.com/app/wp-content/uploads/2026/12/p99090.jpg"
+   }
+  ],
+  "is_in_stock": true
+ },
+ {
+  "id": 99080,
+  "name": "&#8220;OUTRIDER &#8211; study&#8221; By Brad Richards",
+  "permalink": "https://acostastrong.com/product/p99080/",
+  "short_description": "",
+  "prices": {
+   "price": "90000",
+   "currency_code": "USD",
+   "currency_minor_unit": 2,
+   "currency_prefix": "$"
+  },
+  "images": [
+   {
+    "src": "https://acostastrong.com/app/wp-content/uploads/2026/12/p99080.jpg",
+    "thumbnail": "https://acostastrong.com/app/wp-content/uploads/2026/12/p99080.jpg"
+   }
+  ],
+  "is_in_stock": true
+ },
+ {
+  "id": 99070,
+  "name": "Infinite Palette &#8211; Evelyne Boren",
+  "permalink": "https://acostastrong.com/product/p99070/",
+  "short_description": "",
+  "prices": {
+   "price": "0",
+   "currency_code": "USD",
+   "currency_minor_unit": 2,
+   "currency_prefix": "$"
+  },
+  "images": [
+   {
+    "src": "https://acostastrong.com/app/wp-content/uploads/2026/12/p99070.jpg",
+    "thumbnail": "https://acostastrong.com/app/wp-content/uploads/2026/12/p99070.jpg"
+   }
+  ],
+  "is_in_stock": true,
+  "type": "grouped"
  }
 ]

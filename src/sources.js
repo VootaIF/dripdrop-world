@@ -88,17 +88,40 @@ export const artKind = (t) => (/(gallery|art|exhibition|exhibit|grand|show) open
 // permission (Jeffrey, Dec 16 2026). The spot is 200 Canyon Road; the page snaps it to the gallery's pin on the map.
 // where OpenStreetMap puts the gallery (its dot on the map), so the artwork sits on it
 export const ACOSTA_AT = { lat: 35.68354, lng: -105.93388, name: 'Acosta Strong Fine Art', addr: '200 Canyon Road, Santa Fe' };
-const nice = (t) => (t === t.toUpperCase() ? t.toLowerCase().replace(/(^|[\s\-(“"'/])([a-zà-ÿ])/g, (m, a, b) => a + b.toUpperCase()).replace(/\b(Of|The|In|On|At|And|For|To|A|An|De|Del|La|El|Y)\b/g, (w, _1, i) => (i ? w.toLowerCase() : w)) : t);
+const shouty = (t) => (t.match(/[A-ZÀ-Þ]/g) || []).length > (t.match(/[a-zß-ÿ]/g) || []).length;
+const nice = (t) => (shouty(t) ? t.toLowerCase().replace(/(^|[\s\-(“"'/])([a-zà-ÿ])/g, (m, a, b) => a + b.toUpperCase()).replace(/\b(Of|The|In|On|At|And|For|To|A|An|De|Del|La|El|Y)\b/g, (w, _1, i) => (i ? w.toLowerCase() : w)) : t);
+/** The gallery writes titles a few ways: “TITLE” BY ARTIST, TITLE – By Artist, TITLE By Artist, TITLE – ARTIST. → [title, artist] */
+export function artParts(raw) {
+  const name = decode(String(raw || '')).replace(/&#(\d+);/g, (m, n) => String.fromCharCode(+n)).replace(/\s+/g, ' ').trim();
+  const unq = (t) => t.replace(/^[“"'‘\s]+|[”"'’\s]+$/g, '').replace(/\s*[–—-]\s*$/, '').replace(/[”"]$/, '').trim();
+  let cut = -1, skip = 0;
+  for (const m of name.matchAll(/\s+(?:[–—-]\s*)?by\s+/gi)) { cut = m.index; skip = m[0].length; } // the last "by"
+  if (cut < 0) { const m = /\s[–—-]\s+(?=[^–—-]+$)/.exec(name); if (m) { cut = m.index; skip = m[0].length; } } // or the last dash
+  if (cut < 1) return [unq(name), ''];
+  return [unq(name.slice(0, cut)), name.slice(cut + skip).trim()];
+}
+/** A picture sized for a phone (about 600 px wide) when the website offers one, so the full-size photo is not downloaded. */
+export function artImg(im) {
+  if (!im) return '';
+  let best = '', bw = 0;
+  for (const part of String(im.srcset || '').split(',')) {
+    const m = /^\s*(\S+)\s+(\d+)w\s*$/.exec(part);
+    if (!m || !https(m[1])) continue;
+    const w = +m[2];
+    if (!best || (bw < 500 && w > bw) || (w >= 500 && w < bw)) { best = m[1]; bw = w; }
+  }
+  return best || im.thumbnail || im.src || '';
+}
 export function normAcosta(list, now) {
   const exp = Math.ceil((now + 26 * H) / (6 * H)) * 6 * H; // steady for hours at a time, so unchanged pieces are not re-sent every run
   return (Array.isArray(list) ? list : []).map((p, i) => {
     if (!p || !p.id || !p.name || p.is_in_stock === false) return null;
-    const name = decode(p.name).replace(/\s+/g, ' ').trim();
-    const m = name.match(/^[“"'‘]?(.+?)[”"'’]?\s+by\s+(.+)$/i);
-    const title = nice(m ? m[1] : name), artist = m ? nice(m[2]) : '';
+    if (p.type === 'grouped') return null; // a page of many pieces, not one artwork
+    const [t0, a0] = artParts(p.name);
+    const title = nice(t0), artist = nice(a0);
     const pr = p.prices || {}, minor = +pr.currency_minor_unit || 0, raw = +pr.price;
     const amount = raw > 0 ? raw / 10 ** minor : 0;
-    const img = p.images && p.images[0] && (p.images[0].thumbnail || p.images[0].src);
+    const img = artImg(p.images && p.images[0]);
     const it = item({ id: 'acosta:' + p.id, src: 'acosta', kind: 'artwork', title, text: s(strip(p.short_description), 200), url: p.permalink,
       lat: ACOSTA_AT.lat, lng: ACOSTA_AT.lng, place: ACOSTA_AT.name, cc: 'US', who: artist, start: null, exp }, now);
     if (!it) return null;
@@ -337,7 +360,7 @@ export function mastoPlan(minute, instances) {
 }
 
 export const fetchers = {
-  acosta: async (ctx) => normAcosta(await getJSON('https://acostastrong.com/wp-json/wc/store/v1/products?per_page=40&orderby=date&order=desc', {}, 15000), ctx.now),
+  acosta: async (ctx) => normAcosta(await getJSON('https://acostastrong.com/wp-json/wc/store/v1/products?per_page=30&orderby=date&order=desc', {}, 15000), ctx.now),
   async bluesky(ctx) {
     const out = [];
     for (const { q, hint, limit } of bskyPlan(ctx.minute)) {
