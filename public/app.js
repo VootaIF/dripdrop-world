@@ -351,7 +351,7 @@ function draw(force) {
       }
       layersData.heat = [...cells.values()].map(([lat, lng, w]) => pt(lat, lng, { t: heat01(w), s: 0.7 + heat01(w) * (S.heatMode === 'all' ? 1.3 : 0.9) }));
       // the major art markets are always hot zones, whatever is posted this minute
-      for (const id of ART_MARKETS) { const p = byId.get(id); layersData.heat.push(pt(p.lat, p.lng, { t: 0.78, s: 1.25, market: true })); }
+      for (const id of ART_MARKETS) { const p = byId.get(id); layersData.heat.push(pt(p.lat, p.lng, { t: 0.9, s: 1.45, market: true })); }
       set('dd-heat', layersData.heat);
     }
     // Home is always named on the globe, in gold: Canyon Road in Santa Fe, whether or not anything is posted there right now.
