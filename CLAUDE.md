@@ -57,7 +57,7 @@ keep explanations plain, make the change, test it, ship it.
   Canyon Rd buttons. Galleries and Canyon Road are in the menu. The tests run the hidden features with `?more`.
 - Links for QR signs: `?at=canyon-road`, `?at=plaza`, `?at=railyard` (`SPOTS`), or `?at=lat,lng`.
 - Launch plan: Santa Fe first (Canyon Road, the Plaza, the Railyard, downtown); the map works worldwide. The scheduled
-  event research (still named "ART DROP event research" in Jeffrey's scheduled tasks) is paused to save usage; the event guide (`src/curated.js`) can be filled
+  event research ("DRIP DROP event research") is paused to save usage; the event guide (`src/curated.js`) can be filled
   by hand with confirmed public events.
 - The gallery's own artwork (Acosta Strong, hourly from its website) shows only on the gallery's card, never as dots.
 - Anonymous. People's posts are text only. Pictures come only from a verified gallery's own site with the
@@ -66,7 +66,7 @@ keep explanations plain, make the change, test it, ship it.
 - Event guide: `src/curated.js` is a checked list of real events looked up on organizers' own pages (facts, one line
   in our own words, a link to the official page; never copied text, never invented). `normCurated` shows each from
   three weeks before it starts until it ends. `test/curated.test.js` validates every entry. A scheduled task
-  (still named "ART DROP event research" in Jeffrey's scheduled tasks) re-researches the list with subagents and pushes it; it may only change that file.
+  ("DRIP DROP event research") re-researches the list with subagents and pushes it; it may only change that file.
 - Ticketmaster and SeatGeek feeds (music, festivals, theatre, film only; no sports) run only once Jeffrey adds a free
   key in `/admin`. Claude must not enter keys.
 - Nothing paid is shown anywhere: no VIP, boosts, ticketing, memberships or "coming soon" notes.
