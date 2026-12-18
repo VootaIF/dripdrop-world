@@ -171,5 +171,8 @@ test('music, the stage and film count as creative; everyday chatter does not', (
   assert.equal(S.creativeKind('Gallery opening reception with live jazz'), 'opening', 'art sections win when a post is about both');
   assert.equal(S.creativeKind('Wine tasting tonight at the bistro, 5 to 7'), 'food', 'food and drink events count too');
   assert.equal(S.creativeKind('Pop-up dinner in the old train depot Saturday'), 'food');
+  assert.equal(S.creativeKind('Photography exhibition opens at the Railyard tonight'), 'photo');
+  assert.equal(S.creativeKind('Vintage market and runway show this Saturday downtown'), 'fashion');
+  for (const t of ['New photo of my cat', 'Love this outfit']) assert.ok(!S.CREATIVE.test(t), t + ': not an event');
   for (const t of ['Had great tacos for lunch', 'I love coffee']) assert.ok(!S.CREATIVE.test(t), t + ': not an event');
 });

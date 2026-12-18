@@ -25,7 +25,7 @@ import { groupMethods, GROUP_OPS } from './groups.js';
 const M = 6e4, H = 36e5, D = 864e5;
 // Sections people can post in. The art ones are what DRIP DROP offers; the older ones stay valid so nothing already posted breaks.
 export const DROP_KINDS = ['newart', 'opening', 'exhibition', 'livepaint', 'sculpture', 'talk', 'fair', 'art', 'gallery', 'studio', 'museum',
-  'event', 'party', 'music', 'festival', 'performance', 'film', 'food', 'sports', 'hang', 'ask', 'market', 'nature', 'restaurant', 'club', 'park', 'biz', 'place'];
+  'photo', 'fashion', 'event', 'party', 'music', 'festival', 'performance', 'film', 'food', 'sports', 'hang', 'ask', 'market', 'nature', 'restaurant', 'club', 'park', 'biz', 'place'];
 // Posts about a place (rather than something happening) stay on the map for a week instead of a day.
 export const PLACE_KINDS = ['gallery', 'studio', 'museum', 'restaurant', 'club', 'park', 'biz', 'place'];
 export const SPACE_KINDS = ['studio', 'venue', 'gallery', 'rehearsal', 'workshop', 'other'];

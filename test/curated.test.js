@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { CURATED } from '../src/curated.js';
 import { normCurated, curatedWhen, SCHEDULE } from '../src/sources.js';
 
-const KINDS = ['exhibition', 'fair', 'opening', 'sculpture', 'talk', 'art', 'livepaint', 'music', 'festival', 'performance', 'film'];
+const KINDS = ['exhibition', 'fair', 'opening', 'sculpture', 'talk', 'art', 'livepaint', 'music', 'festival', 'performance', 'film', 'photo', 'fashion'];
 const DAY = 864e5;
 const day = (s) => Date.parse(s + 'T00:00:00Z');
 

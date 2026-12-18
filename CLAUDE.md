@@ -37,9 +37,12 @@ keep explanations plain, make the change, test it, ship it.
 - **The simplified DRIP DROP (Jeffrey, Dec 18 2026).** One question: "What's happening around me right now?", answered within
   five seconds of opening. Snapchat Map meets Yik Yak for the creative world. Do not add features until this version has
   been tested with real users. The address and the Worker keep the old name (`dripdrop-world`).
-- Three categories only: Art (red `#ff5d6c`), Music (purple `#b57bff`), Food & Drink (orange `#ffa64d`). `CATS`/`CAT_OF`
-  in `public/app.js` map every kind to one; anything in none stays off the map. Chips: All, Art, Music, Food & Drink.
-- Three buttons: Near me (centers the map on you), ＋ Drop, Happening now (`happeningNow()`: what is around you, hottest
+- Five categories (three on Dec 18 2026, then Jeffrey added two the same day): Art (red `#ff5d6c`), Music (purple `#b57bff`),
+  Food & Drink (orange `#ffa64d`), Photography (blue `#4cc9f0`), Fashion (pink `#ff6ad5`). `CATS`/`CAT_OF` in `public/app.js` map
+  every kind to one; anything in none stays off the map. Chips: All plus the five. Outside posts need event words
+  (`PHOTO`, `FASHION` in `src/sources.js`), so a photo of someone's cat or outfit stays out.
+- Three buttons: Near me (centers the map on you and shows a blue dot with the phone's accuracy; `locate()` keeps listening up
+  to 12 s and moves to sharper readings, `maximumAge: 0`), ＋ Drop, Happening now (`happeningNow()`: what is around you, hottest
   first; wider, then the whole world, if nothing is near). The first screen is Happening now. No intro screens.
 - Posting (`openDrop`): what's happening (one line), category (guessed by `guessKind`, art when unsure), where (your
   spot, or a public venue nearby from the map's own POI data, `venuesNear`), how long (1 hour · 3 hours · Today), DROP IT.
@@ -89,6 +92,6 @@ keep explanations plain, make the change, test it, ship it.
 - Money comes later (Jeffrey, Dec 14 and 18 2026): promoted pins, verified business profiles, sponsored districts,
   featured placements, analytics, ticket referrals. Build none of it until people use the app regularly and he asks;
   paid promotion is always labeled and never adds to organic heat.
-- Outside posts (Bluesky, Mastodon) are kept only when they are about art, music, or a food and drink event (`ART`, `MUSIC`, `FOOD`, `CREATIVE` in `src/sources.js`).
+- Outside posts (Bluesky, Mastodon) are kept only when they are about art, music, a food and drink event, photography or fashion (`ART`, `MUSIC`, `FOOD`, `PHOTO`, `FASHION`, `CREATIVE` in `src/sources.js`).
 - Third-party posts: excerpts only, link to the original, expire in 3 hours, respect opt-outs
   (Bluesky `!no-unauthenticated`, Mastodon `noindex`/`discoverable: false`).

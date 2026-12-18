@@ -90,17 +90,20 @@ export const artKind = (t) => (/(gallery|art|exhibition|exhibit|grand|show) open
 export const MUSIC = /\b(live music|concert|gig tonight|playing (tonight|live)|live (band|set|show|jazz)|dj set|open mic|jazz (night|club|festival)|music festival|festival line-?up|album release (show|party)|record release show|listening party|symphony|orchestra|philharmonic|opera|recital|chamber music|choir concert|sound ?check|on tour|tour (dates|stop|kicks off)|headlin(ing|er)|residency|songwriters? (night|round)|karaoke night|rave|theat(er|re) (premiere|opening|production|festival)|opening night|ballet|dance performance|contemporary dance|stand-?up (show|night)|comedy (show|night)|improv show|poetry (reading|slam)|spoken word|film (screening|festival|premiere)|screening tonight|short film|art(s)? festival|street festival|fringe festival|carnival|block party)\b/i;
 // Food & Drink events only (Dec 18 2026), not people's lunches: tastings, pop-ups, happy hours, food trucks, night markets.
 export const FOOD = /\b(wine tasting|beer tasting|whiskey tasting|mezcal tasting|tasting menu|tasting room|happy hour|pop-?up (dinner|kitchen|restaurant|bar|brunch|bakery)|supper club|chef'?s table|food truck|food festival|food hall|night market|farmers'? market|wine dinner|beer garden|brewery (opening|release)|cocktail (night|class|pop-?up))\b/i;
-export const CREATIVE = { test: (t) => ART.test(t) || MUSIC.test(t) || FOOD.test(t) };
+// Photography and fashion (Jeffrey, Dec 18 2026): shows, walks, runway and pop-ups; not every photo or outfit post.
+export const PHOTO = /\b(photo(graphy)? (exhibition|exhibit|show|opening|festival|walk|fair|talk|workshop|contest)|photowalk|photographers? (talk|meetup|showcase)|portrait (session|day|pop-?up)|darkroom (workshop|class|open house)|camera club|film photography (meetup|walk|workshop))\b/i;
+export const FASHION = /\b(fashion (show|week|event|pop-?up|market|night|exhibition)|runway show|trunk show|sample sale|vintage (market|fair|pop-?up|clothing sale)|designer pop-?up|lookbook (launch|release)|clothing swap|style swap|thrift (market|pop-?up)|textile (show|exhibition))\b/i;
+export const CREATIVE = { test: (t) => ART.test(t) || MUSIC.test(t) || FOOD.test(t) || PHOTO.test(t) || FASHION.test(t) };
 export const stageKind = (t) => (/film (screening|festival|premiere)|screening|short film|cinema/i.test(t) ? 'film'
   : /theat(er|re)|ballet|dance|opening night|stand-?up|comedy|improv|poetry|spoken word/i.test(t) ? 'performance'
     : /festival|carnival|block party|fringe/i.test(t) ? 'festival' : 'music');
 /** Which section a public post belongs in: the art sections when it is about art, otherwise music, festival, performance or film. */
-export const creativeKind = (t) => (ART.test(t) ? artKind(t) : MUSIC.test(t) ? stageKind(t) : 'food');
+export const creativeKind = (t) => (FASHION.test(t) ? 'fashion' : PHOTO.test(t) ? 'photo' : ART.test(t) ? artKind(t) : MUSIC.test(t) ? stageKind(t) : 'food');
 
 /* ------------------------------------------------- researched events */
 // Real events looked up on organizers' own pages (see src/curated.js): the facts (name, dates, venue), a line in our own
 // words, and a link to the official page. On the map from three weeks before they start until they end.
-const CUR_KINDS = new Set(['exhibition', 'fair', 'opening', 'sculpture', 'talk', 'art', 'livepaint', 'music', 'festival', 'performance', 'film']);
+const CUR_KINDS = new Set(['exhibition', 'fair', 'opening', 'sculpture', 'talk', 'art', 'livepaint', 'music', 'festival', 'performance', 'film', 'photo', 'fashion']);
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const dayOf = (iso) => (/^\d{4}-\d{2}-\d{2}$/.test(String(iso)) ? Date.parse(iso + 'T00:00:00Z') : NaN);
 const md = (t) => { const d = new Date(t); return MON[d.getUTCMonth()] + ' ' + d.getUTCDate(); };
@@ -388,7 +391,7 @@ export const MASTO_CITY_TAGS = ['nyc', 'london', 'berlin', 'paris', 'tokyo', 'to
   'helsinki', 'zurich', 'prague', 'warsaw', 'cologne', 'leipzig', 'brussels', 'auckland', 'wellington', 'oakland', 'atlanta', 'neworleans'];
 
 export const ART_CITY_WORDS = ['gallery', 'live music', 'art', 'concert', 'exhibition', 'music festival', 'museum', 'jazz', 'art opening', 'theatre'];
-export const ART_QUERIES = ['gallery opening', 'art exhibition', 'opening reception', 'new painting', 'art fair', 'museum exhibition', 'sculpture',
+export const ART_QUERIES = ['photography exhibition', 'fashion show', 'gallery opening', 'art exhibition', 'opening reception', 'new painting', 'art fair', 'museum exhibition', 'sculpture',
   'live painting', 'open studio', 'art walk', 'solo show', 'group show', 'plein air', 'artist talk', 'art auction', 'mural', 'now on view', 'first friday art', 'Art Basel', 'Frieze art fair', 'art week', 'biennale', 'gallery weekend'];
 export const MUSIC_QUERIES = ['live music tonight', 'concert tonight', 'open mic tonight', 'dj set tonight', 'jazz night', 'album release show', 'music festival',
   'symphony tonight', 'opera tonight', 'film screening tonight', 'poetry reading', 'dance performance', 'opening night theatre', 'comedy show tonight'];

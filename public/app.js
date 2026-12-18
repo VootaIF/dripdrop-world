@@ -56,20 +56,22 @@ const KIND = {
   music: K('Music', '🎵', '#ff7ad9', 'events'), festival: K('Festival', '🎉', '#ff9f43', 'events'), performance: K('Performance', '🎭', '#d48bff', 'events'),
   film: K('Film', '🎬', '#9fd4ff', 'events'), arts: K('Art', '🎨', '#ffe08a', 'art'), art: K('Art', '🎨', '#ffe08a', 'art'),
   sports: K('Sports', '🏟️', '#7dffcf', 'events'), party: K('Party', '🎉', '#ff9f43', 'events'), market: K('Market', '🛍️', '#ffe08a', 'events'),
-  food: K('Food', '🍜', '#ffb38a', 'events'), event: K('Event', '📍', '#5fe3ff', 'events'), launch: K('Launch', '🚀', '#ffffff', 'events'),
+  food: K('Food', '🍜', '#ffb38a', 'events'), photo: K('Photography', '📷', '#4cc9f0', 'art'), fashion: K('Fashion', '👗', '#ff6ad5', 'art'), event: K('Event', '📍', '#5fe3ff', 'events'), launch: K('Launch', '🚀', '#ffffff', 'events'),
   hang: K('Hangout', '🛋️', '#7dd3ff', 'events'),
   studio: K('Studio', '🏠', '#ffe9b8', 'spaces'), venue: K('Venue', '🎤', '#ff7ad9', 'spaces'), gallery: K('Gallery', '📍', '#ffffff', 'spaces'),
   restaurant: K('Restaurant', '🍽️', '#ffa56b', 'places'), club: K('Club or bar', '🪩', '#d48bff', 'places'), park: K('Park or outdoors', '🌳', '#8ef58e', 'places'),
   biz: K('Business', '🏪', '#ffd84d', 'places'), place: K('Place', '📌', '#6fb6ff', 'places'),
   rehearsal: K('Rehearsal room', '🥁', '#7dffcf', 'spaces'), workshop: K('Workshop', '🛠️', '#ffb38a', 'spaces'), other: K('Space', '🏠', '#5fe3ff', 'spaces'),
 };
-// Three categories (Jeffrey, Dec 18 2026): Art (red), Music (purple), Food & Drink (orange). Every kind belongs to one;
+// Five categories (Jeffrey, Dec 18 2026): Art (red), Music (purple), Food & Drink (orange), Photography (blue), Fashion (pink). Every kind belongs to one;
 // anything that belongs to none stays off the map. Each kind takes its category's color.
-const CATS = { art: { label: 'Art', icon: '🎨', color: '#ff5d6c' }, music: { label: 'Music', icon: '🎵', color: '#b57bff' }, food: { label: 'Food & Drink', icon: '🍷', color: '#ffa64d' } };
+const CATS = { art: { label: 'Art', icon: '🎨', color: '#ff5d6c' }, music: { label: 'Music', icon: '🎵', color: '#b57bff' }, food: { label: 'Food & Drink', icon: '🍷', color: '#ffa64d' },
+  photo: { label: 'Photography', icon: '📷', color: '#4cc9f0' }, fashion: { label: 'Fashion', icon: '👗', color: '#ff6ad5' } };
 const CAT_OF = {};
 for (const k of ['newart', 'opening', 'exhibition', 'livepaint', 'sculpture', 'talk', 'fair', 'art', 'arts', 'gallery', 'studio', 'museum', 'performance', 'film', 'artwork']) CAT_OF[k] = 'art';
 for (const k of ['music', 'festival', 'party', 'club', 'venue']) CAT_OF[k] = 'music';
 for (const k of ['food', 'restaurant', 'market']) CAT_OF[k] = 'food';
+CAT_OF.photo = 'photo'; CAT_OF.fashion = 'fashion';
 for (const [k, v] of Object.entries(KIND)) if (CAT_OF[k]) v.color = CATS[CAT_OF[k]].color;
 const catOf = (it) => CAT_OF[it.kind] || null;
 const kindOf = (it) => KIND[it.kind] || KIND.event;
@@ -86,9 +88,11 @@ const DROP_KINDS = [['music', '🎵 Music'], ['opening', '🥂 Opening'], ['exhi
 const PLACE_KINDS = new Set(['gallery', 'studio', 'museum', 'restaurant', 'club', 'park', 'biz', 'place']);
 /** Guess the category from what someone typed, so posting is one box and one button. They can still tap another one.
  *  Art words win over music and food (a gallery opening with wine is art), music wins over food (live jazz at a brewery). */
-const POST_CATS = [['art', '🎨 Art'], ['music', '🎵 Music'], ['food', '🍷 Food & Drink']];
+const POST_CATS = [['art', '🎨 Art'], ['music', '🎵 Music'], ['food', '🍷 Food & Drink'], ['photo', '📷 Photography'], ['fashion', '👗 Fashion']];
 function guessKind(t) {
   t = t.toLowerCase();
+  if (/fashion|runway|catwalk|lookbook|trunk show|sample sale|vintage (market|fair|clothing|pop-?up)|clothing|streetwear|couture|thrift|designer pop-?up|style swap/.test(t)) return 'fashion';
+  if (/photograph|photo ?(show|walk|exhibit|exhibition|booth|contest|festival)|portrait (session|day)|darkroom|camera club|polaroid/.test(t)) return 'photo';
   if (/galler|exhibit|opening|reception|paint|artist|\bart\b|artwork|sculpt|mural|museum|studio|print|ceramic|photograph|on view|plein air|drawing/.test(t)) return 'art';
   if (/music|concert|\bband\b|\bdj\b|\bgig\b|open mic|karaoke|jazz|blues|symphony|orchestra|opera|recital|singer|song|guitar|\bset\b|playing (tonight|live)|acoustic|mariachi|choir/.test(t)) return 'music';
   if (/food|drink|tasting|wine|beer|brew|cocktail|happy hour|pop-?up|chef|taco|pizza|brunch|dinner|lunch|coffee|bakery|food truck|menu|restaurant|\bbar\b|mezcal|tequila|chile|dessert/.test(t)) return 'food';
@@ -105,6 +109,8 @@ const FILTERS = {
   art: (it) => onMap(it) && catOf(it) === 'art',
   music: (it) => onMap(it) && catOf(it) === 'music',
   food: (it) => onMap(it) && catOf(it) === 'food',
+  photo: (it) => onMap(it) && catOf(it) === 'photo',
+  fashion: (it) => onMap(it) && catOf(it) === 'fashion',
   newart: (it) => it.kind === 'artwork' || it.kind === 'newart',
   saved: (it) => saved.has(it.id),
   spaces: (it) => it.src === 'space',
@@ -112,7 +118,7 @@ const FILTERS = {
 // The New art tab (bottom bar, chip and picture grid) is switched off for now (Jeffrey, Dec 16 2026): with one gallery's
 // artwork in it, a worldwide app looked like it was about that one gallery. The pieces still show on the gallery's own card.
 const NEW_ART_TAB = false;
-const CHIP_IDS = { all: 'cAll', art: 'cArt', music: 'cMusic', food: 'cFood' };
+const CHIP_IDS = { all: 'cAll', art: 'cArt', music: 'cMusic', food: 'cFood', photo: 'cPhoto', fashion: 'cFashion' };
 // Heat comes only from real activity (Dec 18 2026): a live drop counts most, every "I'm here" adds to it, and it cools
 // over 6 hours from the last post or confirmation. Listings and outside posts count a little. Nothing glows for free.
 const COOL = 6 * H;
@@ -231,6 +237,7 @@ function initGlobe() {
     map.on('moveend', () => { onMove(); draw(); });
     map.on('idle', refreshGalleries);
     map.on('click', onMapClick);
+    map.on('dragstart', () => { S.followMe = false; });
     map.on('dragstart', idle); map.on('zoomstart', idle);
     map.on('error', (e) => console.warn('map', e && e.error && e.error.message));
     setTimeout(() => el.classList.add('ready'), 6000); // whatever happens, never leave the map hidden
@@ -294,6 +301,7 @@ function addLayers() {
     map.addSource('dd-heat', { type: 'geojson', data: fc([]) });
     map.addSource('dd-items', { type: 'geojson', data: fc([]) });
     map.addSource('dd-labels', { type: 'geojson', data: fc([]) });
+    map.addSource('dd-me', { type: 'geojson', data: fc([]) });
   } catch (e) { console.warn('sources', e && e.message); }
   add({ id: 'dd-heat', type: 'circle', source: 'dd-heat', maxzoom: 11.5,
     paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, ['*', 7, ['get', 's']], 6, ['*', 30, ['get', 's']], 11, ['*', 70, ['get', 's']]],
@@ -312,6 +320,10 @@ function addLayers() {
     paint: { 'circle-radius': byZoom(0.55, 1, 1.7), 'circle-color': ['case', ['get', 'sel'], '#ffffff', ['get', 'live'], ['get', 'c'], '#0b1a2b'],
       'circle-stroke-color': ['case', ['get', 'live'], 'rgba(255,255,255,0.9)', ['get', 'c']], 'circle-stroke-width': ['case', ['get', 'live'], ['case', ['get', 'big'], 1.4, 0.6], 2],
       'circle-opacity': ['get', 'f'], 'circle-stroke-opacity': ['get', 'f'] } });
+  // you are here: the circle is the phone's own accuracy (r0 = meters at zoom 0, doubling each zoom level like the map does)
+  add({ id: 'dd-me-acc', type: 'circle', source: 'dd-me', paint: { 'circle-radius': ['interpolate', ['exponential', 2], ['zoom'], 0, ['get', 'r0'], 22, ['*', ['get', 'r0'], 4194304]],
+    'circle-color': 'rgba(77,163,255,0.14)', 'circle-stroke-color': 'rgba(77,163,255,0.5)', 'circle-stroke-width': 1, 'circle-pitch-alignment': 'map' } });
+  add({ id: 'dd-me', type: 'circle', source: 'dd-me', paint: { 'circle-radius': 7, 'circle-color': '#4da3ff', 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2.5 } });
   add({ id: 'dd-labels', type: 'symbol', source: 'dd-labels', maxzoom: 9,
     layout: { 'text-field': ['get', 'text'], 'text-font': font, 'text-size': ['get', 'size'], 'text-offset': [0, 0.8], 'text-anchor': 'top', 'text-optional': true, 'symbol-sort-key': ['case', ['get', 'feat'], 0, 1] },
     paint: { 'text-color': ['case', ['get', 'feat'], '#ffd166', '#ffe9b8'], 'text-halo-color': '#07121c', 'text-halo-width': ['case', ['get', 'feat'], 1.8, 1.4] } });
@@ -950,7 +962,7 @@ function venuesNear(lat, lng) {
 }
 function whereLabel(at) {
   if (at) return '📍 ' + at.label;
-  if (S.here) return '📍 Where you are now';
+  if (S.here) return '📍 Where you are now' + (S.here.acc > 100 ? ` (within ${accText(S.here.acc)})` : '');
   if (S.me && S.me.at) return '📍 Your area' + (S.me.city ? ` (${S.me.city})` : '');
   return 'Tap “Pick on map”';
 }
@@ -980,8 +992,8 @@ function openDrop(keepWhere) {
   closeSheet('placeSheet');
   showSheet('dropSheet');
   // suggest the spot automatically: the phone's location if it is allowed (it stays on the phone until you post)
-  if (!S.dropAt && !S.here && navigator.geolocation) {
-    navigator.geolocation.getCurrentPosition((pos) => { S.here = { lat: pos.coords.latitude, lng: pos.coords.longitude }; if ($('dropSheet').classList.contains('show')) renderWhere(); }, () => {}, { enableHighAccuracy: true, timeout: 7000, maximumAge: 300000 });
+  if (!S.dropAt && (!S.here || Date.now() - S.here.at > 5 * M)) {
+    locate((here) => { S.here = here; showMe(here); if ($('dropSheet').classList.contains('show')) renderWhere(); }, () => {});
   }
 }
 $('dText').oninput = () => {
@@ -1053,18 +1065,53 @@ $('canyonBtn').onclick = goCanyon;
 // Canyon Road keeps its gold name on the globe and a line in the menu.
 const CANYON_TAB = false;
 $('canyonBtn').hidden = !CANYON_TAB;
-/** Near me: center the map on you. With permission the phone's own location is used (it stays on the phone); otherwise the rough area. */
-function centerOnMe(precise) {
+/** Where you are. The phone's first answer is often a rough one (Wi-Fi or cell towers, or a reading from minutes ago),
+ *  so we keep listening for up to 12 seconds and move to each sharper reading, stopping once it is within about 25 m.
+ *  The location stays on the phone; it is only sent if you drop something there. */
+let meWatch = null, meStop = 0;
+const MPP0 = 40075016.686 / 512; // meters per pixel at zoom 0 on the equator (512-pixel tiles)
+function showMe(here) {
+  if (!map) return;
+  const r0 = Math.max(here.acc || 0, 5) / (MPP0 * Math.cos(here.lat * Math.PI / 180));
+  try { const src = map.getSource('dd-me'); if (src) src.setData(fc([pt(here.lat, here.lng, { r0 })])); } catch { /* the map is still loading */ }
+}
+function locate(onFix, onFail) {
+  if (!navigator.geolocation) return onFail();
+  if (meWatch != null) navigator.geolocation.clearWatch(meWatch);
+  let best = null;
+  const stop = () => { if (meWatch != null) { navigator.geolocation.clearWatch(meWatch); meWatch = null; } clearTimeout(meStop); };
+  meWatch = navigator.geolocation.watchPosition((pos) => {
+    const c = pos.coords, here = { lat: c.latitude, lng: c.longitude, acc: Math.round(c.accuracy || 9999), at: Date.now() };
+    if (best && here.acc >= best.acc * 0.8) return; // not sharper than what we have
+    const first = !best;
+    best = here;
+    onFix(here, first);
+    if (here.acc <= 25) stop();
+  }, () => { const had = !!best; stop(); if (!had) onFail(); }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 });
+  clearTimeout(meStop);
+  meStop = setTimeout(stop, 12000);
+}
+const accText = (m) => (m <= 1000 ? `about ${Math.max(5, Math.round(m / 5) * 5)} m` : `about ${Math.round(m / 160.9) / 10} miles`);
+/** Near me: center the map on you, show the blue dot, and sharpen it as better readings come in. */
+function centerOnMe(precise, first) {
+  if (precise) {
+    S.here = precise;
+    showMe(precise);
+    // follow sharper readings only while the person has not moved the map themselves
+    if (first) { S.followMe = true; closeSheet('placeSheet'); closeSheet('itemSheet'); markTap(precise.lat, precise.lng); }
+    if (first || S.followMe) flyZoom(precise.lat, precise.lng, precise.acc > 1500 ? 13 : precise.acc > 300 ? 14.5 : 16, { pitch: 0, ms: first ? 1400 : 600 });
+    if (first) toast(precise.acc > 300 ? `📍 Rough location only (${accText(precise.acc)}). Sharpening…` : `📍 You are here (within ${accText(precise.acc)})`);
+    else if (precise.acc <= 300) toast(`📍 You are here (within ${accText(precise.acc)})`);
+    return;
+  }
   closeSheet('placeSheet'); closeSheet('itemSheet');
-  if (precise) { S.here = precise; markTap(precise.lat, precise.lng); flyZoom(precise.lat, precise.lng, 15, { pitch: 0 }); return toast('📍 You are here'); }
   const [lat, lng] = S.me.at, city = nearest(lat, lng, 150) || { lat, lng };
   flyZoom(city.lat, city.lng, 11, { pitch: 0 });
-  toast('📍 Your area' + (city.n ? ': ' + city.n : ''));
+  toast('📍 Your area' + (city.n ? ': ' + city.n : '') + '. Allow location for your exact spot.');
 }
 $('nearBtn').onclick = () => {
   const rough = () => { if (S.me && S.me.at) centerOnMe(); else toast('We couldn’t tell where you are. Tap the map instead.', true); };
-  if (!navigator.geolocation) return rough();
-  navigator.geolocation.getCurrentPosition((pos) => centerOnMe({ lat: pos.coords.latitude, lng: pos.coords.longitude }), rough, { enableHighAccuracy: true, timeout: 7000, maximumAge: 120000 });
+  locate((here, first) => centerOnMe(here, first), rough);
 };
 /** Happening now: everything going on around you (or around what is on screen when you have zoomed in somewhere), hottest first.
  *  Nothing within reach: look a little wider, then at the whole world, so the first screen is never empty. */
@@ -1173,7 +1220,7 @@ $('galBtn').onclick = () => {
 const DOCS = {
   how: ['How DRIP DROP works', `
     <p>DRIP DROP shows what’s happening around you right now: art, music, food and drink. People who are there drop it on the map.</p>
-    <h3>🔥 The heat map</h3><ul><li>Every drop glows. More drops close together, and more people saying “I’m here”, make a bigger, hotter glow.</li><li>Glows fade as things get older and disappear when they’re over.</li><li><b>Filled dots</b> are live drops from people. <b>Rings</b> are scheduled listings and posts from elsewhere.</li><li>Red is art, purple is music, orange is food and drink.</li></ul>
+    <h3>🔥 The heat map</h3><ul><li>Every drop glows. More drops close together, and more people saying “I’m here”, make a bigger, hotter glow.</li><li>Glows fade as things get older and disappear when they’re over.</li><li><b>Filled dots</b> are live drops from people. <b>Rings</b> are scheduled listings and posts from elsewhere.</li><li>Red is art, purple is music, orange is food and drink, blue is photography, pink is fashion.</li></ul>
     <h3>💧 Drop something</h3><ul><li>Tap <b>＋ Drop</b>: say what’s happening, pick the category and the place, choose how long (1 hour, 3 hours or today). That’s it.</li></ul>
     <h3>✋ Still happening?</h3><ul><li>At a drop? Tap <b>I’m here</b>. It keeps it on the map and shows others it’s worth going.</li></ul>
     <h3>📍 Find it</h3><ul><li><b>Near me</b> puts the map on you. <b>Happening now</b> lists what’s going on around you, hottest first. Every drop has directions and a link to share.</li></ul>`],

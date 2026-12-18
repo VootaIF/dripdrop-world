@@ -22,6 +22,7 @@ const POSTS = [
   ['festival', 'Street festival all weekend, three stages and food trucks'], ['performance', 'Opening night at the theatre, a few seats left'],
   ['film', 'Film screening in the park at dusk, bring a blanket'],
   ['food', 'Wine tasting at the bistro tonight, 5 to 7'], ['food', 'Pop-up taco kitchen in the alley until 9'],
+  ['photo', 'Photography show opening at the co-op, prints from the desert'], ['fashion', 'Vintage market and pop-up runway show this afternoon'],
 ];
 // Sample artwork for previews and tests. Made-up titles and names; the live site shows the gallery's real pieces.
 const ART = [['Sample: Mesa at Dusk', 'A. Sample', '$1,800', '12 x 12, oil on canvas'], ['Sample: Blue Door, Adobe Wall', 'B. Example', '$2,400', '16 x 20, oil on panel'],

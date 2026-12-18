@@ -67,6 +67,7 @@
     html:not(.lite) .sheet.glass, html:not(.lite) .ocard.glass { background: linear-gradient(180deg, rgba(13, 44, 70, 0.84), rgba(5, 22, 38, 0.93)); backdrop-filter: blur(16px) saturate(140%); -webkit-backdrop-filter: blur(16px) saturate(140%); }
   }
   .chip.cat-art.on { background: #ff5d6c; color: #1a0508; } .chip.cat-music.on { background: #b57bff; color: #12061f; } .chip.cat-food.on { background: #ffa64d; color: #1f1004; }
+  .chip.cat-photo.on { background: #4cc9f0; color: #04161d; } .chip.cat-fashion.on { background: #ff6ad5; color: #1f0418; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .btn.drop-it { font-size: var(--fs-17); letter-spacing: 0.06em; font-weight: 800; }
   /* the map library's own corner pieces: keep the credit, tuck it above the bottom bar */
@@ -354,6 +355,8 @@
   <button class="chip cat-art" data-f="art">🎨 Art <small id="cArt"></small></button>
   <button class="chip cat-music" data-f="music">🎵 Music <small id="cMusic"></small></button>
   <button class="chip cat-food" data-f="food">🍷 Food &amp; Drink <small id="cFood"></small></button>
+  <button class="chip cat-photo" data-f="photo">📷 Photography <small id="cPhoto"></small></button>
+  <button class="chip cat-fashion" data-f="fashion">👗 Fashion <small id="cFashion"></small></button>
 </nav>
 <div class="banner glass" id="banner" hidden><span id="bannerText"></span><button id="bannerX" aria-label="Dismiss">×</button></div>
 <div class="demo" id="demoNote" hidden>Preview with sample data. The live site uses real feeds.</div>
