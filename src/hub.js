@@ -23,7 +23,7 @@ import { checkText, okLink } from '../public/moderation.js';
 import { groupMethods, GROUP_OPS } from './groups.js';
 
 const M = 6e4, H = 36e5, D = 864e5;
-// Sections people can post in. The art ones are what ART DROP offers; the older ones stay valid so nothing already posted breaks.
+// Sections people can post in. The art ones are what DRIP DROP offers; the older ones stay valid so nothing already posted breaks.
 export const DROP_KINDS = ['newart', 'opening', 'exhibition', 'livepaint', 'sculpture', 'talk', 'fair', 'art', 'gallery', 'studio', 'museum',
   'event', 'party', 'music', 'festival', 'performance', 'film', 'food', 'sports', 'hang', 'ask', 'market', 'nature', 'restaurant', 'club', 'park', 'biz', 'place'];
 // Posts about a place (rather than something happening) stay on the map for a week instead of a day.
@@ -100,7 +100,7 @@ export class HubCore {
       }
       if (!this.vol.iss) { const old = JSON.parse(st.get('iss') || 'null'); if (old && old.l1 && old.l2) this.vol.iss = old; }
     } catch { /* start fresh: the feed job refills the globe within minutes */ }
-    for (const [id, it] of this.items) if (RETIRED.includes(it.src)) this.items.delete(id); // sources ART DROP no longer shows
+    for (const [id, it] of this.items) if (RETIRED.includes(it.src)) this.items.delete(id); // sources DRIP DROP no longer shows
     if (!this.heatSince) { // first run with history: start the count from what is on the globe right now
       this.heatSince = now;
       for (const it of this.items.values()) this.bump(it.lat, it.lng, heatWeight(it));
@@ -675,7 +675,7 @@ export class HubCore {
           emoji: g.emoji, open: !!g.open, place: g.place, n: g.members.length, online: g.members.filter((m) => online.has(m.dev)).length, last: g.last,
           msgs: (this.gmsgs.get(g.id) || []).length })) };
       }
-      case 'gdel': { const g = this.groups.get(str(a.id, 30)); if (!g) return { ok: false }; this.gdelete(g, 'removed by ART DROP'); return { ok: true }; }
+      case 'gdel': { const g = this.groups.get(str(a.id, 30)); if (!g) return { ok: false }; this.gdelete(g, 'removed by DRIP DROP'); return { ok: true }; }
       default: return { error: 'unknown op' };
     }
   }

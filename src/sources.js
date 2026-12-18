@@ -12,7 +12,7 @@ import { CURATED } from './curated.js';
 import { badContent } from '../public/moderation.js';
 
 const H = 36e5, M = 6e4, D = 864e5;
-export const UA = 'ART-DROP/1.0 (+https://github.com/VootaIF/dripdrop-world)';
+export const UA = 'DRIP-DROP/1.0 (+https://github.com/VootaIF/dripdrop-world)';
 const s = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
 const num = (v) => { const x = typeof v === 'string' ? parseFloat(v) : v; return typeof x === 'number' && isFinite(x) ? x : null; };
 const https = (u) => (typeof u === 'string' && /^https:\/\/[^\s<>"']{4,400}$/.test(u) ? u : '');
@@ -74,7 +74,7 @@ const kindOf = (t) => (/concert|gig|live music|\bdj\b|band|set tonight|open mic|
           : /fire|smoke|storm|flood|quake|tornado|snow|blizzard|hurricane|heat ?wave/i.test(t) ? 'weather' : 'post');
 
 /* --------------------------------------------------------------- art */
-// ART DROP shows the art world only: a public post has to be about art to get on the map.
+// DRIP DROP shows the art world only: a public post has to be about art to get on the map.
 export const ART = /\b(art (show|opening|fair|walk|week|market|exhibit\w*|gallery|museum|studio|auction|festival)|art basel|frieze (london|new york|los angeles|seoul|masters|week|art)|tefaf|armory show|biennial|gallery|galleries|exhibit(ion|ions|s)?|museum|vernissage|biennale?|artists?' reception|opening reception|open studios?|sculpture|sculptor|paintings?|painter|plein air|live painting|mural|printmaking|ceramics|pottery show|watercolou?rs?|oil on canvas|fine art|street art|art auction|installation art|artist talk|solo show|group show|new work)\b/i;
 export const artKind = (t) => (/(gallery|art|exhibition|exhibit|grand|show) opening|opening (night|reception|tonight|today)|reception|vernissage|first friday|art walk|opens (tonight|today|friday|saturday)/i.test(t) ? 'opening'
   : /live painting|painting live|plein air|demo(nstration)?\b|open studios?|artist at work/i.test(t) ? 'livepaint'
@@ -359,7 +359,7 @@ export function parseTLE(text) {
 
 /* ----------------------------------------------------------- the jobs */
 // How often each source runs (the cron fires every minute; a few sources run each time).
-// What runs on a timer in ART DROP (Bluesky runs every minute on top of this). The general-interest sources further up
+// What runs on a timer in DRIP DROP (Bluesky runs every minute on top of this). The general-interest sources further up
 // (earthquakes, storms, launches, NYC events, Wikidata, the space station) are no longer scheduled.
 // Ticketmaster and SeatGeek only run once their free key has been added in /admin.
 export const SCHEDULE = { acosta: 60 * M, curated: 60 * M, mastodon: 2 * M, ticketmaster: 30 * M, seatgeek: 60 * M };

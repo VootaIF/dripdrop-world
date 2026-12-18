@@ -1,4 +1,4 @@
-# ART DROP
+# DRIP DROP
 
 **Live:** https://dripdrop-world.hytillidie.workers.dev (the address keeps the old DRIP DROP name)
 

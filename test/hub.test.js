@@ -262,9 +262,9 @@ test('admin: stats, inbox, remove, ban/unban, banner, keys never returned', () =
   w.hub.admin('unban', { k: 'd:troll' });
   assert.ok(w.join({ dev: 'troll', ip: 'new' }).last('init'));
   const viewer = w.join();
-  w.hub.admin('banner', { x: 'Welcome to ART DROP!' });
-  assert.equal(viewer.last('banner').x, 'Welcome to ART DROP!');
-  assert.equal(w.join().last('init').banner, 'Welcome to ART DROP!');
+  w.hub.admin('banner', { x: 'Welcome to DRIP DROP!' });
+  assert.equal(viewer.last('banner').x, 'Welcome to DRIP DROP!');
+  assert.equal(w.join().last('init').banner, 'Welcome to DRIP DROP!');
   const k = w.hub.admin('keys', { TICKETMASTER_KEY: 'secret-key-123' });
   assert.equal(k.keys.TICKETMASTER_KEY, true);
   assert.ok(!JSON.stringify(w.hub.admin('stats')).includes('secret-key-123'));

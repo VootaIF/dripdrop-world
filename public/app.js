@@ -1,4 +1,4 @@
-// ART DROP: the page. A live map of the art world (MapLibre GL on OpenFreeMap tiles): a globe that zooms down to streets
+// DRIP DROP: the page. A live map of the art world (MapLibre GL on OpenFreeMap tiles): a globe that zooms down to streets
 // and 3D buildings, with galleries, new artwork, openings and posts on it. Starts on Canyon Road in Santa Fe.
 // Talks to the server over one WebSocket (/live) and loads what is on the map from /feed.json.
 // Add ?demo to the address to run on sample data with no server.
@@ -79,7 +79,7 @@ const MORE = params.has('more');
 const LISTING = new Set(['curated', 'ticketmaster', 'seatgeek']);
 const isLive = (it) => it.src === 'drop';
 const SRC = { bluesky: 'Bluesky', mastodon: 'Mastodon', usgs: 'USGS', eonet: 'NASA EONET', gdacs: 'GDACS', launch: 'Launch Library 2', nyc: 'NYC Open Data',
-  wikidata: 'Wikidata', ticketmaster: 'Ticketmaster', seatgeek: 'SeatGeek', acosta: 'Acosta Strong Fine Art', curated: 'Event guide', drop: 'ART DROP', space: 'ART DROP' };
+  wikidata: 'Wikidata', ticketmaster: 'Ticketmaster', seatgeek: 'SeatGeek', acosta: 'Acosta Strong Fine Art', curated: 'Event guide', drop: 'DRIP DROP', space: 'DRIP DROP' };
 // The sections people can post in. Things happening stay 24 hours; the PLACE ones (a gallery, a studio) stay 7 days.
 const DROP_KINDS = [['music', '🎵 Music'], ['opening', '🥂 Opening'], ['exhibition', '🏛️ Exhibition'], ['festival', '🎉 Festival'], ['performance', '🎭 Performance'], ['film', '🎬 Film'],
   ['newart', '🖼️ New art'], ['livepaint', '🎨 Live painting'], ['sculpture', '🗿 Sculpture'], ['talk', '🎤 Artist talk'], ['fair', '🎪 Fair or auction'], ['gallery', '📍 Gallery'], ['studio', '🏠 Studio'], ['event', '📅 Event'], ['ask', '❓ Question']];
@@ -185,8 +185,8 @@ function roomTitle(key) {
   return key;
 }
 function share(title, url) {
-  const text = `${title} · ART DROP: art, music and creative events`;
-  if (navigator.share) { navigator.share({ title: 'ART DROP', text, url }).catch(() => {}); return; }
+  const text = `${title} · DRIP DROP: art, music and creative events`;
+  if (navigator.share) { navigator.share({ title: 'DRIP DROP', text, url }).catch(() => {}); return; }
   if (navigator.clipboard) { navigator.clipboard.writeText(url).then(() => toast('Link copied! Paste it in a text, email or post.'), () => {}); return; }
   window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`, '_blank', 'noopener');
 }
@@ -770,7 +770,7 @@ function renderItem() {
   $('iActions').innerHTML = acts.join('');
   $('iNote').textContent = art ? 'From the gallery’s own website. Ask the gallery to confirm the piece is on display before you visit.'
     : live ? 'A live drop, posted anonymously. Not checked by us; meet in public places. Tap “I’m here” to keep it on the map.'
-    : it.src === 'space' ? 'Posted anonymously on ART DROP. Not checked by us; meet in public places.'
+    : it.src === 'space' ? 'Posted anonymously on DRIP DROP. Not checked by us; meet in public places.'
     : it.src === 'bluesky' || it.src === 'mastodon' ? `A public post from ${SRC[it.src]}. It belongs to its author; open it to see the original.`
       : it.src === 'curated' ? 'A scheduled listing, looked up on the organizer’s own page. Dates and details can change: the official page is the one that counts.'
         : `A scheduled listing from ${SRC[it.src] || it.src}. Open it for the official details.`;
@@ -875,7 +875,7 @@ function meetUI(state) {
 }
 function meetCount() {
   const st = S.stats;
-  $('mCount').textContent = st.people > 1 ? `${nf.format(st.people)} people on ART DROP now${st.searching ? ` · ${st.searching} looking to meet` : ''}` : 'It’s early days here. Invite a friend and try it together.';
+  $('mCount').textContent = st.people > 1 ? `${nf.format(st.people)} people on DRIP DROP now${st.searching ? ` · ${st.searching} looking to meet` : ''}` : 'It’s early days here. Invite a friend and try it together.';
 }
 let seekT;
 function seek(mode) {
@@ -1039,7 +1039,7 @@ function renderSpaces() {
   $('spList').replaceChildren(...(list.length ? list.slice(0, 120).map(itemCard) : [Object.assign(document.createElement('li'), { className: 'empty', innerHTML: 'No spaces listed here yet.<br>Have a studio, venue or room? List it free.' })]));
 }
 
-$('mInvite').onclick = () => share('Come say hi on ART DROP', location.origin + location.pathname);
+$('mInvite').onclick = () => share('Come say hi on DRIP DROP', location.origin + location.pathname);
 
 /* ------------------------------------------------- where you start: art near you */
 const nearSantaFe = () => !(S.me && S.me.at) ? false : miles(S.me.at[0], S.me.at[1], SANTA_FE.lat, SANTA_FE.lng) < 70;
@@ -1171,8 +1171,8 @@ $('galBtn').onclick = () => {
 
 /* ---------------------------------------------------------------- menu & docs */
 const DOCS = {
-  how: ['How ART DROP works', `
-    <p>ART DROP shows what’s happening around you right now: art, music, food and drink. People who are there drop it on the map.</p>
+  how: ['How DRIP DROP works', `
+    <p>DRIP DROP shows what’s happening around you right now: art, music, food and drink. People who are there drop it on the map.</p>
     <h3>🔥 The heat map</h3><ul><li>Every drop glows. More drops close together, and more people saying “I’m here”, make a bigger, hotter glow.</li><li>Glows fade as things get older and disappear when they’re over.</li><li><b>Filled dots</b> are live drops from people. <b>Rings</b> are scheduled listings and posts from elsewhere.</li><li>Red is art, purple is music, orange is food and drink.</li></ul>
     <h3>💧 Drop something</h3><ul><li>Tap <b>＋ Drop</b>: say what’s happening, pick the category and the place, choose how long (1 hour, 3 hours or today). That’s it.</li></ul>
     <h3>✋ Still happening?</h3><ul><li>At a drop? Tap <b>I’m here</b>. It keeps it on the map and shows others it’s worth going.</li></ul>
@@ -1194,18 +1194,18 @@ function sourcesDoc() {
     <li><b>Artwork</b>: Acosta Strong Fine Art in Santa Fe, straight from the gallery's own website, refreshed every hour.</li>
     <li><b>Galleries and museums</b>: the map's own data, from OpenStreetMap contributors. They appear once you zoom in on a city.</li>
     <li><b>Public posts about art, music and shows</b>: Bluesky and Mastodon. Short excerpts with a link to the original, gone after 3 hours. Authors who opt out are left out.</li>
-    <li><b>Posts, spaces and chats</b>: people on ART DROP.</li>
+    <li><b>Posts, spaces and chats</b>: people on DRIP DROP.</li>
     <li><b>The map</b>: © OpenStreetMap contributors, tiles by OpenFreeMap, drawn with MapLibre.</li></ul>
     <p class="note">Run a gallery and want your new work on the map, or want something removed? Use Contact us in the menu.</p></div>`;
   showPanel('docs');
 }
 function menuDoc() {
-  $('docTitle').textContent = 'ART DROP'; $('docSub').textContent = 'Art, music and creative events, everywhere.';
+  $('docTitle').textContent = 'DRIP DROP'; $('docSub').textContent = 'Art, music and creative events, everywhere.';
   $('docBody').innerHTML = `<div class="menu-list">
-    <button class="btn primary" data-m="share">↗ Share ART DROP with a friend</button>
+    <button class="btn primary" data-m="share">↗ Share DRIP DROP with a friend</button>
     <button class="btn" data-m="canyon">🎨 Canyon Road, Santa Fe</button>
     <button class="btn" data-m="galleries">🏛️ Galleries on the map here</button>
-    <button class="btn" data-m="how">❓ How ART DROP works</button>
+    <button class="btn" data-m="how">❓ How DRIP DROP works</button>
     <button class="btn" data-m="gallery">📣 Venues: get your events on the map, free</button>
     ${MORE ? `<div class="menu-head">Talk · for adults</div>
     <button class="btn" data-m="chat">💬 Chat with people in your city</button>
@@ -1562,7 +1562,7 @@ function onGroupMsg(m) {
 $('gjNo').onclick = () => { $('gJoinBox').hidden = true; S.peekCode = null; history.replaceState(history.state, '', location.pathname); };
 $('gcBack').onclick = closeGroup;
 $('gcStop').onclick = () => S.gid && send({ t: 'gunmeet', id: S.gid });
-$('gcInvite').onclick = () => { const gs = S.groups.get(S.gid); if (gs && gs.code) share(`Join ${gs.name} on ART DROP`, linkFor('g=' + gs.code)); };
+$('gcInvite').onclick = () => { const gs = S.groups.get(S.gid); if (gs && gs.code) share(`Join ${gs.name} on DRIP DROP`, linkFor('g=' + gs.code)); };
 $('gcTitleBox').onclick = () => openMembers();
 let gtypeT = 0;
 $('gcInput').oninput = () => { if (S.gid && Date.now() - gtypeT > 2000) { gtypeT = Date.now(); send({ t: 'gtype', id: S.gid }, true); } };

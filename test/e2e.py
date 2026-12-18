@@ -73,7 +73,7 @@ async def main():
         check('the help box for old browsers stays hidden when the app starts', not await page.is_visible('#bootHelp'))
         card_bg = await page.evaluate('getComputedStyle(document.querySelector("#placeSheet")).backgroundImage')
         check('cards have a solid dark background over the map', 'gradient' in card_bg, card_bg)
-        check('the name is ART DROP everywhere on screen', await page.evaluate('!/DRIP DROP/.test(document.body.innerText) && /ART DROP/.test(document.querySelector(".top .logo").textContent)'))
+        check('the name is DRIP DROP everywhere on screen', await page.evaluate('!/ART DROP/.test(document.body.innerText) && /DRIP DROP/.test(document.querySelector(".top .logo").textContent)'))
         check('no paid features on screen', not await page.evaluate('/VIP|coming soon|Boost/i.test(document.body.innerText)'))
 
         # galleries come from the map itself (from the menu now)

@@ -332,7 +332,7 @@ export const groupMethods = {
         owner: p.dev, members: [{ dev: p.dev, mid: mid(), n: p.n, t: now }, { dev: c.dev, mid: mid(), n: c.n, t: now }], kicked: [], met: [], created: now, last: now, exp: null };
       this.gIndex(g);
       this.store.putGroup(g);
-      this.gsys(g, 'You met on ART DROP and kept in touch. Chat here anytime, and bring friends in with the invite link.');
+      this.gsys(g, 'You met on DRIP DROP and kept in touch. Chat here anytime, and bring friends in with the invite link.');
     }
     for (const x of [c, p]) { this.send(x, { t: 'kept', id: g.id, n: x === c ? p.n : c.n }); this.sendGroups(x.dev); }
   },

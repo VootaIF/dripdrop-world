@@ -243,5 +243,5 @@ test('a new name shows up in your groups; admin can see and remove groups', () =
   assert.equal(list[0].name, 'Open Mic Crew');
   assert.equal(w.hub.admin('stats').groups, 1);
   assert.equal(w.hub.admin('gdel', { id }).ok, true);
-  assert.equal(a.last('gbye').why, 'removed by ART DROP');
+  assert.equal(a.last('gbye').why, 'removed by DRIP DROP');
 });

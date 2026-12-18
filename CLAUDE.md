@@ -1,4 +1,4 @@
-# ART DROP (formerly DRIP DROP): notes for Claude
+# DRIP DROP: notes for Claude
 
 Live at https://dripdrop-world.hytillidie.workers.dev. Owner: Jeffrey (Santa Fe, NM). He is not a developer:
 keep explanations plain, make the change, test it, ship it.
@@ -33,7 +33,8 @@ keep explanations plain, make the change, test it, ship it.
 - Storage: Durable Object SQLite tables `feed`, `bans2`, `chat`, `inbox`, `meta`, `groups`, `gmsg` in the instance named `earth`.
 
 ## Product rules
-- **The simplified ART DROP (Jeffrey, Dec 18 2026).** One question: "What's happening around me right now?", answered within
+- The name is **DRIP DROP** again (Jeffrey, Dec 18 2026). It was ART DROP from Dec 16 to 18; do not use that name anywhere in the app.
+- **The simplified DRIP DROP (Jeffrey, Dec 18 2026).** One question: "What's happening around me right now?", answered within
   five seconds of opening. Snapchat Map meets Yik Yak for the creative world. Do not add features until this version has
   been tested with real users. The address and the Worker keep the old name (`dripdrop-world`).
 - Three categories only: Art (red `#ff5d6c`), Music (purple `#b57bff`), Food & Drink (orange `#ffa64d`). `CATS`/`CAT_OF`
@@ -56,7 +57,7 @@ keep explanations plain, make the change, test it, ship it.
   Canyon Rd buttons. Galleries and Canyon Road are in the menu. The tests run the hidden features with `?more`.
 - Links for QR signs: `?at=canyon-road`, `?at=plaza`, `?at=railyard` (`SPOTS`), or `?at=lat,lng`.
 - Launch plan: Santa Fe first (Canyon Road, the Plaza, the Railyard, downtown); the map works worldwide. The scheduled
-  event research ("ART DROP event research") is paused to save usage; the event guide (`src/curated.js`) can be filled
+  event research (still named "ART DROP event research" in Jeffrey's scheduled tasks) is paused to save usage; the event guide (`src/curated.js`) can be filled
   by hand with confirmed public events.
 - The gallery's own artwork (Acosta Strong, hourly from its website) shows only on the gallery's card, never as dots.
 - Anonymous. People's posts are text only. Pictures come only from a verified gallery's own site with the
@@ -65,7 +66,7 @@ keep explanations plain, make the change, test it, ship it.
 - Event guide: `src/curated.js` is a checked list of real events looked up on organizers' own pages (facts, one line
   in our own words, a link to the official page; never copied text, never invented). `normCurated` shows each from
   three weeks before it starts until it ends. `test/curated.test.js` validates every entry. A scheduled task
-  ("ART DROP event research") re-researches the list with subagents and pushes it; it may only change that file.
+  (still named "ART DROP event research" in Jeffrey's scheduled tasks) re-researches the list with subagents and pushes it; it may only change that file.
 - Ticketmaster and SeatGeek feeds (music, festivals, theatre, film only; no sports) run only once Jeffrey adds a free
   key in `/admin`. Claude must not enter keys.
 - Nothing paid is shown anywhere: no VIP, boosts, ticketing, memberships or "coming soon" notes.
@@ -82,7 +83,7 @@ keep explanations plain, make the change, test it, ship it.
   Nothing people tap is under 44 px; no text under 12 px. The `.boot` help box stays plain CSS on purpose.
 - Speed rules: no `backdrop-filter` on small always-visible pieces (only big cards, and never under `html.lite`);
   animate only transform and opacity; `draw()` pushes data to a map layer only when its signature changed.
-- Not built yet, from Jeffrey's ART DROP notes (build only when he asks): art walks by taste, time and budget; art
+- Not built yet, from Jeffrey's DRIP DROP notes (build only when he asks): art walks by taste, time and budget; art
   passport with QR stamps; collector accounts and alerts; gallery dashboards; other galleries' artwork (each
   needs the owner's permission); "open now"; other cities.
 - Money comes later (Jeffrey, Dec 14 and 18 2026): promoted pins, verified business profiles, sponsored districts,
