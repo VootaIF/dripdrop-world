@@ -10,7 +10,7 @@
 //   seek {mode: any|near} · unseek · psay {x} · type · next · preport     1-on-1 strangers
 //   drop {x, k, start, at, link}  post something happening (lives 24 h)
 //   space {name, k, x, price, cap, at, link}   list a creative space (lives 7 days)
-//   going {id} · ireport {id} · del {id}       RSVP, report an item, delete your own
+//   going {id} · ireport {id} · del {id}       "I'm here" (toggle; also keeps a live drop going), report an item, delete your own
 //   contact {kind, x, email, about}            message the team (admin inbox)
 //   ping
 // Server -> page
@@ -46,7 +46,7 @@ const HEAT_CELLS = 20000;
 const RETIRED = ['usgs', 'eonet', 'gdacs', 'launch', 'nyc', 'wikidata'];
 const isUser = (it) => it.src === 'drop' || it.src === 'space';
 // How much one thing adds to its area's all-time popularity: what people post counts most, then real events.
-const heatWeight = (it) => (it.src === 'drop' ? 5 : it.src === 'space' ? 3 : ['bluesky', 'mastodon'].includes(it.src) ? 1 : ['usgs', 'eonet', 'gdacs'].includes(it.src) ? 1 : 3);
+const heatWeight = (it) => (it.kind === 'artwork' ? 0 : it.src === 'drop' ? 5 : it.src === 'space' ? 3 : ['bluesky', 'mastodon'].includes(it.src) ? 1 : ['usgs', 'eonet', 'gdacs'].includes(it.src) ? 1 : 3);
 const userId = (id) => /^(drop|space):/.test(id);
 
 const str = (v, n) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n) : '');
@@ -394,7 +394,7 @@ export class HubCore {
 
   /* ------------------------------------------------- drops and spaces */
   placeAt(c, at) {
-    if (okAt(at)) return [+at[0].toFixed(3), +at[1].toFixed(3)];
+    if (okAt(at)) return [+at[0].toFixed(4), +at[1].toFixed(4)]; // about 10 m: enough to land on the right venue
     if (!c.at) return null;
     // "my area": the rough area the network says, spread a little so drops don't stack
     return [+(c.at[0] + (this.random() - 0.5) * 0.08).toFixed(3), +(c.at[1] + (this.random() - 0.5) * 0.08).toFixed(3)];
@@ -417,11 +417,18 @@ export class HubCore {
     const id = 'drop:' + rid(), p = nearest(at[0], at[1], 150);
     const kind = DROP_KINDS.includes(d.k) ? d.k : 'event', isPlace = PLACE_KINDS.includes(kind);
     if (isPlace) start = now;
-    const it = { id, src: 'drop', kind, title: x, text: '', url: link, lat: at[0], lng: at[1],
-      place: p ? p.n : 'Somewhere', cc: p ? p.cc : '', who: c.n, start, end: null, exp: isPlace ? now + 7 * D : Math.min(now + 8 * D, Math.max(now + 24 * H, start + 4 * H)),
+    // How long it glows (Dec 18 2026): 1 hour, 3 hours, or until the end of the poster's day (their clock sends `until`).
+    let exp = isPlace ? now + 7 * D : Math.min(now + 8 * D, Math.max(now + 24 * H, start + 4 * H)), done = isPlace ? 'for 7 days' : 'for 24 hours';
+    if (d.dur === '1h' || d.dur === '3h') { exp = now + (d.dur === '1h' ? H : 3 * H); done = d.dur === '1h' ? 'for an hour' : 'for 3 hours'; start = now; }
+    else if (d.dur === 'today') { exp = Math.min(now + 24 * H, Math.max(now + H, +d.until || 0)); done = 'until the end of today'; start = now; }
+    // a public venue picked from the map (its name comes from the map data, but the page could send anything, so it is checked like a post)
+    let venue = str(d.venue, 60);
+    if (venue && checkText(venue)) venue = '';
+    const it = { id, src: 'drop', kind, title: x, text: '', url: link, lat: at[0], lng: at[1], venue,
+      place: p ? p.n : 'Somewhere', cc: p ? p.cc : '', who: c.n, start, end: null, exp,
       ts: now, u: now, room: eventRoom(id), going: 0, goers: [], dev: c.dev, ip: c.ip };
     this.ingest([it]);
-    this.send(c, { t: 'ok', x: isPlace ? 'Posted! It stays on the map for 7 days.' : 'Posted! It glows on the map for 24 hours.', id });
+    this.send(c, { t: 'ok', x: `Dropped! It glows on the map ${done}.`, id });
   }
   space(c, d, now) {
     const name = str(d.name, LIMITS.spaceName), x = str(d.x, LIMITS.spaceText), price = str(d.price, 40);
@@ -447,7 +454,13 @@ export class HubCore {
     if (now - c.goT < 800) return;
     c.goT = now;
     const set = new Set(it.goers || []);
-    if (set.has(c.dev)) set.delete(c.dev); else set.add(c.dev);
+    if (set.has(c.dev)) set.delete(c.dev);
+    else {
+      set.add(c.dev);
+      it.conf = now; // "I'm here": the last time someone said it is still happening (the map keeps it warm)
+      // Still happening: a live drop near its end gets another hour, up to a day after it was posted
+      if (it.src === 'drop' && it.exp - now < H) it.exp = Math.max(it.exp, Math.min(now + H, it.ts + 24 * H));
+    }
     it.goers = [...set].slice(-5000); it.going = it.goers.length; it.u = now;
     this.save(it);
     this.broadcast({ t: 'items', items: [this.pub(it)] });
@@ -488,7 +501,7 @@ export class HubCore {
       if (!it || !it.id || !(it.exp > now) || typeof it.lat !== 'number' || typeof it.lng !== 'number') continue;
       const old = this.items.get(it.id);
       if (old && old.title === it.title && old.start === it.start && old.exp === it.exp && old.text === it.text) continue;
-      const next = old ? { ...it, ts: old.ts, u: now, going: old.going, goers: old.goers } : { ...it, u: now };
+      const next = old ? { ...it, ts: old.ts, u: now, going: old.going, goers: old.goers, conf: old.conf } : { ...it, u: now };
       if (!old) this.bump(it.lat, it.lng, heatWeight(it));
       this.items.set(it.id, next);
       this.save(next);

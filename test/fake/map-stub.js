@@ -22,6 +22,14 @@
     setProjection(p) { this.projection = p; } setSky(s) { this.sky = s; } resize() {}
     setPaintProperty(id, k, v) { (this.paint[id] = this.paint[id] || {})[k] = v; }
     getLayer(id) { return this.layers[id] || BASE.find((l) => l.id === id); }
+    setLayoutProperty(id, k, v) { (this.layout = this.layout || {})[id + '.' + k] = v; }
+    // the map's own place data around the view: the sample galleries plus a cafe and a bar, for the venue chips when posting
+    querySourceFeatures(src, o) {
+      if (!o || o.sourceLayer !== 'poi' || this.z < 12.3) return [];
+      const extra = [['Sample Cafe', 'cafe', 35.6818, -105.9259], ['Sample Bar', 'bar', 35.6812, -105.9251], ['Sample Statue', 'art_gallery', 35.6814, -105.9257, 'artwork']];
+      return [...GALS, ...extra].filter((g) => Math.abs(g[2] - this.c.lat) < 0.05 && Math.abs(g[3] - this.c.lng) < 0.05)
+        .map(([name, cls, lat, lng, sub]) => ({ geometry: { type: 'Point', coordinates: [lng, lat] }, properties: { name, class: cls, subclass: sub || cls } }));
+    }
     addLayer(l) { this.layers[l.id] = l; }
     addSource(id, s) { const self = this; this.sources[id] = { data: s.data, setData(d) { this.data = d; self.draw(); } }; }
     getSource(id) { return this.sources[id]; }

@@ -3,17 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-<title>ART DROP: art, music and creative events</title>
-<meta name="description" content="A live map of art, music and creative events around the world. See what is on in every major creative city, find galleries anywhere you zoom in, and post your own. Free, no sign-up.">
-<meta property="og:title" content="ART DROP: art, music and creative events">
-<meta property="og:description" content="A live map of art, music and creative events around the world. Free, no sign-up.">
+<title>ART DROP: what’s happening around you</title>
+<meta name="description" content="What’s happening around you right now: art, music, food and drink, dropped on a live map by the people who are there. Free, anonymous, no sign-up.">
+<meta property="og:title" content="ART DROP: what’s happening around you">
+<meta property="og:description" content="Art, music, food and drink happening right now, on a live map. Free, no sign-up.">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://dripdrop-world.hytillidie.workers.dev/og.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="ART DROP: art, music and creative events">
-<meta name="twitter:description" content="A live map of art, music and creative events around the world.">
+<meta name="twitter:title" content="ART DROP: what’s happening around you">
+<meta name="twitter:description" content="Art, music, food and drink happening right now, on a live map.">
 <meta name="twitter:image" content="https://dripdrop-world.hytillidie.workers.dev/og.jpg">
 <meta name="theme-color" content="#04182b">
 <link rel="manifest" href="manifest.json">
@@ -66,6 +66,9 @@
   @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
     html:not(.lite) .sheet.glass, html:not(.lite) .ocard.glass { background: linear-gradient(180deg, rgba(13, 44, 70, 0.84), rgba(5, 22, 38, 0.93)); backdrop-filter: blur(16px) saturate(140%); -webkit-backdrop-filter: blur(16px) saturate(140%); }
   }
+  .chip.cat-art.on { background: #ff5d6c; color: #1a0508; } .chip.cat-music.on { background: #b57bff; color: #12061f; } .chip.cat-food.on { background: #ffa64d; color: #1f1004; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .btn.drop-it { font-size: var(--fs-17); letter-spacing: 0.06em; font-weight: 800; }
   /* the map library's own corner pieces: keep the credit, tuck it above the bottom bar */
   .maplibregl-ctrl-bottom-right, .maplibregl-ctrl-bottom-left { bottom: calc(var(--bot) + 96px); z-index: 1; }
   .maplibregl-ctrl-attrib.maplibregl-compact { background: rgba(6, 22, 36, 0.8); color: var(--muted); }
@@ -342,23 +345,15 @@
 
 <header class="top">
   <div class="logo"><svg width="22" height="22"><use href="#drop"/></svg><span>ART DROP</span></div>
-  <div class="pill glass" id="livePill" role="button" tabindex="0" aria-label="Galleries here"><span class="dot off" id="liveDot"></span><span id="liveText">Connecting…</span></div>
+  <div class="pill glass" id="livePill" role="button" tabindex="0" aria-label="Happening now"><span class="dot off" id="liveDot"></span><span id="liveText">Connecting…</span></div>
   <button class="icon glass" id="menuBtn" aria-label="Menu">☰</button>
 </header>
 <div class="ticker glass" id="ticker" role="button" tabindex="0" aria-label="Latest on the map"><b><i></i>NEW</b><span id="tickText">Finding what's new…</span></div>
 <nav class="chips" id="filters" aria-label="Show">
   <button class="chip on" data-f="all">🌍 All <small id="cAll"></small></button>
-  <button class="chip" data-f="music">🎵 Music <small id="cMusic"></small></button>
-  <button class="chip" data-f="stage">🎭 Festivals, stage &amp; film <small id="cStage"></small></button>
-  <button class="chip" data-f="newart" hidden>🖼️ New art <small id="cNewart"></small></button>
-  <button class="chip" data-f="openings">🥂 Openings <small id="cOpenings"></small></button>
-  <button class="chip" data-f="shows">🏛️ Exhibitions <small id="cShows"></small></button>
-  <button class="chip" data-f="live">🎨 Live painting <small id="cLive"></small></button>
-  <button class="chip" data-f="sculpture">🗿 Sculpture <small id="cSculpture"></small></button>
-  <button class="chip" data-f="places">📍 Galleries &amp; studios <small id="cPlaces"></small></button>
-  <button class="chip" data-f="people">💬 People posting <small id="cPeople"></small></button>
-  <button class="chip" data-f="drops">💧 Posts <small id="cDrops"></small></button>
-  <button class="chip" data-f="saved">♡ Saved <small id="cSaved"></small></button>
+  <button class="chip cat-art" data-f="art">🎨 Art <small id="cArt"></small></button>
+  <button class="chip cat-music" data-f="music">🎵 Music <small id="cMusic"></small></button>
+  <button class="chip cat-food" data-f="food">🍷 Food &amp; Drink <small id="cFood"></small></button>
 </nav>
 <div class="banner glass" id="banner" hidden><span id="bannerText"></span><button id="bannerX" aria-label="Dismiss">×</button></div>
 <div class="demo" id="demoNote" hidden>Preview with sample data. The live site uses real feeds.</div>
@@ -367,9 +362,10 @@
 
 <nav class="dock glass" id="dock">
   <button id="nearBtn"><span>📍</span>Near me</button>
+  <button class="main" id="dropBtn"><span>＋</span>Drop</button>
+  <button id="nowBtn"><span>🔥</span>Happening now</button>
   <button id="artBtn" hidden><span>🖼️</span>New art</button>
-  <button class="main" id="dropBtn"><span>＋</span>Post</button>
-  <button id="galBtn"><span>🏛️</span>Galleries</button>
+  <button id="galBtn" hidden><span>🏛️</span>Galleries</button>
   <button id="canyonBtn" hidden><span>🎨</span>Canyon Rd</button>
 </nav>
 <!-- chat, Meet and groups are opened from the menu; these keep their handlers and the unread count -->
@@ -385,7 +381,7 @@
   </div>
   <div class="row">
     <a class="btn primary grow" id="pDir" target="_blank" rel="noopener noreferrer" hidden>🚶 Walk here</a>
-    <button class="btn grow" id="pDrop">＋ Post here</button>
+    <button class="btn grow" id="pDrop">＋ Drop here</button>
     <button class="btn" id="pShare" aria-label="Share">↗</button>
   </div>
   <div class="body"><ul class="list" id="pList"></ul><button class="btn small more-btn" id="pMore" hidden>Show more</button>
@@ -431,17 +427,14 @@
 <!-- drop composer -->
 <section class="sheet glass" id="dropSheet" aria-label="Drop something">
   <div class="grab" data-close="dropSheet"></div>
-  <div class="head"><svg width="34" height="34"><use href="#drop"/></svg><div><h2>Put it on the map</h2><div class="sub">One line is enough. Everyone nearby sees it.</div></div><button class="icon x" data-close="dropSheet" aria-label="Close">×</button></div>
+  <div class="head"><svg width="34" height="34"><use href="#drop"/></svg><div><h2>What’s happening?</h2><div class="sub">One line is enough. Everyone nearby sees it on the map.</div></div><button class="icon x" data-close="dropSheet" aria-label="Close">×</button></div>
   <div class="body">
-    <label class="field"><span>What should people see?</span><textarea class="input" id="dText" maxlength="140" placeholder="Opening reception tonight 5 to 7 · New landscapes just hung · Painting live outside until 3"></textarea><div class="count" id="dCount">0/140</div></label>
-    <div class="field"><span>Section <small id="dAuto" class="auto"></small></span><div class="opts hscroll" id="dKinds"></div></div>
-    <div class="field"><div class="where"><b id="dWhere">Your area</b><button class="btn small" id="dMove">Pick on map</button></div></div>
-    <button class="btn primary wide" id="dGo" style="margin-top:12px">Post it</button>
-    <details class="more" id="dMore"><summary>More options: time and link</summary>
-      <div class="field"><span>When?</span><div class="opts" id="dWhen"></div><input class="input" type="datetime-local" id="dPick" hidden></div>
-      <label class="field"><span>Link for info (optional)</span><input class="input" id="dLink" inputmode="url" placeholder="https://…" maxlength="300"></label>
-    </details>
-    <div class="note">Posts are public and anonymous. Things happening glow for 24 hours; places stay for 7 days. Don't post anyone's home address or private info.</div>
+    <label class="field"><span class="sr">What’s happening?</span><textarea class="input" id="dText" maxlength="140" placeholder="Live painting demo at the gallery. Come watch the artist work!"></textarea><div class="count" id="dCount">0/140</div></label>
+    <div class="field"><span>Category <small id="dAuto" class="auto"></small></span><div class="opts" id="dKinds"></div></div>
+    <div class="field"><span>Where</span><div class="where"><b id="dWhere">Your area</b><button class="btn small" id="dMove">Pick on map</button></div><div class="opts hscroll" id="dVenues" hidden></div></div>
+    <div class="field"><span>How long?</span><div class="opts" id="dDur"></div></div>
+    <button class="btn primary wide drop-it" id="dGo" style="margin-top:12px">💧 DROP IT</button>
+    <div class="note">Drops are public and anonymous, and fade when their time is up. Post public events only: no home addresses or private info.</div>
   </div>
 </section>
 

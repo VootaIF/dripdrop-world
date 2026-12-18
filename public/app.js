@@ -10,6 +10,9 @@ const MAP_STYLE = 'https://tiles.openfreemap.org/styles/dark';
 // The flagship: Canyon Road, Santa Fe. HOME is the founding gallery at the start of the road.
 const CANYON = { lat: 35.6810, lng: -105.9256, zoom: 15.3, name: 'Canyon Road', radius: 0.6 }; // the middle of the gallery stretch, read from the map
 const SANTA_FE = { lat: 35.687, lng: -105.938 };
+// Named spots for links and QR signs: ?at=canyon-road opens the map right over Canyon Road with what is happening there.
+const SPOTS = { 'canyon-road': { lat: 35.6810, lng: -105.9256, r: 0.6, name: 'Canyon Road, Santa Fe' }, plaza: { lat: 35.6872, lng: -105.9378, r: 0.35, name: 'Santa Fe Plaza' },
+  railyard: { lat: 35.6830, lng: -105.9478, r: 0.45, name: 'Santa Fe Railyard' } };
 const params = new URLSearchParams(location.search);
 const DEMO = params.has('demo') || /githack\.com$/.test(location.hostname);
 const $ = (id) => document.getElementById(id);
@@ -60,51 +63,69 @@ const KIND = {
   biz: K('Business', '🏪', '#ffd84d', 'places'), place: K('Place', '📌', '#6fb6ff', 'places'),
   rehearsal: K('Rehearsal room', '🥁', '#7dffcf', 'spaces'), workshop: K('Workshop', '🛠️', '#ffb38a', 'spaces'), other: K('Space', '🏠', '#5fe3ff', 'spaces'),
 };
+// Three categories (Jeffrey, Dec 18 2026): Art (red), Music (purple), Food & Drink (orange). Every kind belongs to one;
+// anything that belongs to none stays off the map. Each kind takes its category's color.
+const CATS = { art: { label: 'Art', icon: '🎨', color: '#ff5d6c' }, music: { label: 'Music', icon: '🎵', color: '#b57bff' }, food: { label: 'Food & Drink', icon: '🍷', color: '#ffa64d' } };
+const CAT_OF = {};
+for (const k of ['newart', 'opening', 'exhibition', 'livepaint', 'sculpture', 'talk', 'fair', 'art', 'arts', 'gallery', 'studio', 'museum', 'performance', 'film', 'artwork']) CAT_OF[k] = 'art';
+for (const k of ['music', 'festival', 'party', 'club', 'venue']) CAT_OF[k] = 'music';
+for (const k of ['food', 'restaurant', 'market']) CAT_OF[k] = 'food';
+for (const [k, v] of Object.entries(KIND)) if (CAT_OF[k]) v.color = CATS[CAT_OF[k]].color;
+const catOf = (it) => CAT_OF[it.kind] || null;
 const kindOf = (it) => KIND[it.kind] || KIND.event;
+// Hidden for now (Jeffrey, Dec 18 2026): chat, groups, 1-on-1 Meet and creative spaces. The code stays; ?more shows them.
+const MORE = params.has('more');
+// Scheduled listings (looked up or from ticket feeds) are drawn as rings; live drops from people as filled dots.
+const LISTING = new Set(['curated', 'ticketmaster', 'seatgeek']);
+const isLive = (it) => it.src === 'drop';
 const SRC = { bluesky: 'Bluesky', mastodon: 'Mastodon', usgs: 'USGS', eonet: 'NASA EONET', gdacs: 'GDACS', launch: 'Launch Library 2', nyc: 'NYC Open Data',
   wikidata: 'Wikidata', ticketmaster: 'Ticketmaster', seatgeek: 'SeatGeek', acosta: 'Acosta Strong Fine Art', curated: 'Event guide', drop: 'ART DROP', space: 'ART DROP' };
 // The sections people can post in. Things happening stay 24 hours; the PLACE ones (a gallery, a studio) stay 7 days.
 const DROP_KINDS = [['music', '🎵 Music'], ['opening', '🥂 Opening'], ['exhibition', '🏛️ Exhibition'], ['festival', '🎉 Festival'], ['performance', '🎭 Performance'], ['film', '🎬 Film'],
   ['newart', '🖼️ New art'], ['livepaint', '🎨 Live painting'], ['sculpture', '🗿 Sculpture'], ['talk', '🎤 Artist talk'], ['fair', '🎪 Fair or auction'], ['gallery', '📍 Gallery'], ['studio', '🏠 Studio'], ['event', '📅 Event'], ['ask', '❓ Question']];
 const PLACE_KINDS = new Set(['gallery', 'studio', 'museum', 'restaurant', 'club', 'park', 'biz', 'place']);
-/** Guess the section from what someone typed, so posting is one box and one button. They can still tap another section. */
+/** Guess the category from what someone typed, so posting is one box and one button. They can still tap another one.
+ *  Art words win over music and food (a gallery opening with wine is art), music wins over food (live jazz at a brewery). */
+const POST_CATS = [['art', '🎨 Art'], ['music', '🎵 Music'], ['food', '🍷 Food & Drink']];
 function guessKind(t) {
   t = t.toLowerCase();
-  const T = [['ask', /\?\s*$|^(anyone|does anybody|where can|who knows|what's|whats|is there)\b/],
-    ['opening', /opening|reception|vernissage|first friday|art walk|opens (tonight|today|friday|saturday)/], ['livepaint', /live paint|painting (live|outside|in person)|plein air|demo\b|demonstration|at the easel/],
-    ['talk', /artist talk|lecture|panel|book signing|in conversation/], ['fair', /auction|art fair|art market|draw sale|biennial/],
-    ['film', /film|screening|movie night|cinema/], ['performance', /theat(er|re)|\bplay\b|ballet|dance (show|performance)|stand-?up|comedy|improv|poetry|spoken word/],
-    ['festival', /festival|carnival|block party|fringe/], ['music', /concert|live music|\bband\b|\bdj\b|\bgig\b|open mic|karaoke|jazz|symphony|orchestra|opera|recital|album|\bsets?\b|playing (tonight|live)/],
-    ['sculpture', /sculpt|bronze|ceramic|pottery|carving|installation/], ['exhibition', /exhibit|on view|solo show|group show|retrospective|museum/],
-    ['newart', /new (painting|piece|work|print|arrival)|just (arrived|finished|hung)|oil on|acrylic on|watercolou?r|for sale|available/],
-    ['studio', /\bstudio\b|workshop|open studio/], ['gallery', /\bgallery\b|galleries/]];
-  for (const [k, rx] of T) if (rx.test(t)) return k;
-  return 'event';
+  if (/galler|exhibit|opening|reception|paint|artist|\bart\b|artwork|sculpt|mural|museum|studio|print|ceramic|photograph|on view|plein air|drawing/.test(t)) return 'art';
+  if (/music|concert|\bband\b|\bdj\b|\bgig\b|open mic|karaoke|jazz|blues|symphony|orchestra|opera|recital|singer|song|guitar|\bset\b|playing (tonight|live)|acoustic|mariachi|choir/.test(t)) return 'music';
+  if (/food|drink|tasting|wine|beer|brew|cocktail|happy hour|pop-?up|chef|taco|pizza|brunch|dinner|lunch|coffee|bakery|food truck|menu|restaurant|\bbar\b|mezcal|tequila|chile|dessert/.test(t)) return 'food';
+  return 'art';
 }
 const SPACE_KINDS = [['studio', '🎨 Studio'], ['venue', '🎤 Venue'], ['gallery', '🖼️ Gallery'], ['rehearsal', '🥁 Rehearsal'], ['workshop', '🛠️ Workshop'], ['other', '🏠 Other']];
 const EVENTY = new Set(['event', 'party', 'music', 'art', 'food', 'sports', 'hang', 'market']);
 const groupOf = (it) => (it.src === 'space' ? 'spaces' : it.src === 'drop' ? 'drops' : kindOf(it).group);
 // The category chips. Each one is a plain test on an item, so adding a category is one line here and one chip in index.html.
+// On the map: anything in one of the three categories. The gallery's own artwork lives on the gallery's card instead.
+const onMap = (it) => !!catOf(it) && it.kind !== 'artwork' && (it.src !== 'space' || MORE);
 const FILTERS = {
-  all: () => true,
+  all: onMap,
+  art: (it) => onMap(it) && catOf(it) === 'art',
+  music: (it) => onMap(it) && catOf(it) === 'music',
+  food: (it) => onMap(it) && catOf(it) === 'food',
   newart: (it) => it.kind === 'artwork' || it.kind === 'newart',
-  music: (it) => it.kind === 'music',
-  stage: (it) => it.kind === 'festival' || it.kind === 'performance' || it.kind === 'film',
-  openings: (it) => it.kind === 'opening',
-  shows: (it) => it.kind === 'exhibition' || it.kind === 'fair' || it.kind === 'talk',
-  live: (it) => it.kind === 'livepaint',
-  sculpture: (it) => it.kind === 'sculpture',
-  places: (it) => PLACE_KINDS.has(it.kind) || it.src === 'space',
-  people: (it) => it.src === 'bluesky' || it.src === 'mastodon',
-  drops: (it) => it.src === 'drop',
   saved: (it) => saved.has(it.id),
   spaces: (it) => it.src === 'space',
 };
 // The New art tab (bottom bar, chip and picture grid) is switched off for now (Jeffrey, Dec 16 2026): with one gallery's
 // artwork in it, a worldwide app looked like it was about that one gallery. The pieces still show on the gallery's own card.
 const NEW_ART_TAB = false;
-const CHIP_IDS = { all: 'cAll', music: 'cMusic', stage: 'cStage', newart: 'cNewart', openings: 'cOpenings', shows: 'cShows', live: 'cLive', sculpture: 'cSculpture', places: 'cPlaces', people: 'cPeople', drops: 'cDrops', saved: 'cSaved' };
-const WEIGHT = (it) => (it.src === 'drop' ? 5 : it.src === 'curated' ? 2.5 : it.kind === 'artwork' ? 3 : it.src === 'space' ? 2 : it.kind === 'opening' || it.kind === 'livepaint' ? 2.5 : it.kind === 'exhibition' || it.kind === 'fair' ? 2 : 1);
+const CHIP_IDS = { all: 'cAll', art: 'cArt', music: 'cMusic', food: 'cFood' };
+// Heat comes only from real activity (Dec 18 2026): a live drop counts most, every "I'm here" adds to it, and it cools
+// over 6 hours from the last post or confirmation. Listings and outside posts count a little. Nothing glows for free.
+const COOL = 6 * H;
+function freshness(it, now = Date.now()) {
+  if (!isLive(it) && it.src !== 'bluesky' && it.src !== 'mastodon') return 1;
+  return clamp(1 - (now - Math.max(it.ts || 0, it.conf || 0)) / COOL, 0.25, 1);
+}
+function heatW(it, now = Date.now()) {
+  if (!onMap(it)) return 0;
+  const base = isLive(it) ? 5 : LISTING.has(it.src) ? 1.5 : 1;
+  return base * freshness(it, now) * (1 + Math.log2(1 + (it.going || 0)));
+}
+const WEIGHT = (it) => heatW(it);
 const hexRgb = (h) => { const n = parseInt(h.slice(1), 16); return `${(n >> 16) & 255},${(n >> 8) & 255},${n & 255}`; };
 
 /* -------------------------------------------------------------- state */
@@ -112,7 +133,7 @@ const S = {
   items: new Map(), feedTs: 0, me: null, myId: null, stats: { people: 0, searching: 0, cells: [], rooms: [] }, roomN: new Map(),
   filter: 'all', ws: null, live: false, retry: 0, banned: false, view: { lat: 30, lng: -100, altitude: 2.2, zoom: 1.8 }, gal: [], homeAt: null, wantGal: false,
   sel: null, tier: 0, shown: 40, item: null, room: null, hidden: new Set(), menuFor: null,
-  meet: 'idle', meetMode: 'any', partner: null, picking: null, dropAt: null, spaceAt: null, dropKind: 'event', spaceKind: 'studio',
+  meet: 'idle', meetMode: 'any', partner: null, picking: null, dropAt: null, spaceAt: null, dropKind: 'art', dropDur: '3h', here: null, spaceKind: 'studio',
   dropWhen: 'now', dropAuto: true, heat: [], heatSince: 0, heatMax: 1, heatMode: 'now', contactKind: 'feedback', spaceFilter: 'all', recent: [], arcs: [], taps: [], tickQ: [], tickI: 0, hydrated: false,
   feedTries: 0, entered: true, areaShown: false,
 };
@@ -138,13 +159,20 @@ function whenText(it) {
   const now = Date.now();
   if (it.src === 'space') return 'Listed ' + ago(it.ts);
   if (it.when) return it.when; // a researched event carries its own dates
+  if (it.src === 'drop' && !PLACE_KINDS.has(it.kind)) return 'Posted ' + ago(it.ts);
   if (it.src === 'drop' && PLACE_KINDS.has(it.kind)) return 'Posted ' + ago(it.ts);
   if (it.start && it.start > now + 10 * M) return 'Starts ' + timeFmt.format(it.start);
   if (it.start && it.end && it.end > now && it.start <= now) return 'Happening now';
   if (it.start && ['drop', 'nyc', 'launch', 'ticketmaster', 'seatgeek', 'wikidata'].includes(it.src) && now - it.start < 3 * H) return it.start > now - 10 * M ? 'Now' : 'Started ' + ago(it.start);
   return ago(it.start || it.ts);
 }
-const distText = (it) => (S.me && S.me.at ? Math.round(miles(S.me.at[0], S.me.at[1], it.lat, it.lng)) : null);
+// how far: from where you stand when the phone said (Near me), otherwise from your rough area; tenths of a mile close by
+const distText = (it) => {
+  const at = S.here ? [S.here.lat, S.here.lng] : S.me && S.me.at;
+  if (!at) return null;
+  const d = miles(at[0], at[1], it.lat, it.lng);
+  return d < 10 ? Math.round(d * 10) / 10 : Math.round(d);
+};
 const placeLabel = (it) => it.place || (nearest(it.lat, it.lng, 200) || {}).n || '';
 function roomTitle(key) {
   if (key === 'w') return '🌍 Whole World';
@@ -241,10 +269,12 @@ const GAL_FILTER = ['all', ['has', 'name'], ['any', ['==', ['get', 'class'], 'mu
 const GAL_NAME = ['case', ['>=', ['index-of', ';', ['get', 'name']], 0], ['slice', ['get', 'name'], 0, ['index-of', ';', ['get', 'name']]], ['get', 'name']];
 const HOME_GALLERY = /^acosta( strong)?( fine art)?$/i;
 /** Our layers: 3D buildings, galleries and museums read from the map's own data, the heat glow, and a dot for each thing. */
+let vecSrc = null;
 function addLayers() {
   let style = { sources: {}, layers: [] };
   try { style = map.getStyle(); } catch { /* keep the empty one */ }
   const src = Object.keys(style.sources || {}).find((k) => style.sources[k].type === 'vector');
+  vecSrc = src || null;
   const firstLabel = ((style.layers || []).find((l) => l.type === 'symbol') || {}).id;
   const font = ((style.layers || []).map((l) => l.layout && l.layout['text-font']).find(Boolean)) || ['Noto Sans Regular'];
   const add = (layer, before) => { try { map.addLayer(layer, before); } catch (e) { console.warn('layer', layer.id, e && e.message); } };
@@ -269,17 +299,27 @@ function addLayers() {
     paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, ['*', 7, ['get', 's']], 6, ['*', 30, ['get', 's']], 11, ['*', 70, ['get', 's']]],
       'circle-color': ['interpolate', ['linear'], ['get', 't'], 0, '#5fe3ff', 0.4, '#7dffcf', 0.7, '#ffffff', 1, '#ff8a7a'],
       'circle-opacity': ['interpolate', ['linear'], ['zoom'], 1, 0.32, 8, 0.2, 11.5, 0], 'circle-blur': 0.85 } });
-  add({ id: 'dd-glow', type: 'circle', source: 'dd-items', paint: { 'circle-radius': byZoom(1.4, 2.4, 3.4), 'circle-color': ['get', 'c'], 'circle-opacity': 0.16, 'circle-blur': 1 } });
+  // The heat map (like Snapchat's): every thing on the map adds its weight; nearby activity melts into one bigger, hotter glow.
+  add({ id: 'dd-heatmap', type: 'heatmap', source: 'dd-items',
+    paint: { 'heatmap-weight': ['get', 'w'], 'heatmap-intensity': ['interpolate', ['linear'], ['zoom'], 1, 0.7, 9, 1.1, 15, 1.6],
+      'heatmap-radius': ['interpolate', ['linear'], ['zoom'], 1, 14, 6, 26, 11, 38, 15, 56, 18, 80],
+      'heatmap-color': ['interpolate', ['linear'], ['heatmap-density'], 0, 'rgba(0,0,0,0)', 0.12, 'rgba(70,120,255,0.32)', 0.3, 'rgba(95,227,255,0.55)',
+        0.5, 'rgba(125,255,207,0.68)', 0.68, 'rgba(255,214,102,0.8)', 0.84, 'rgba(255,128,80,0.88)', 1, 'rgba(255,70,120,0.95)'],
+      'heatmap-opacity': 0.85 } });
+  add({ id: 'dd-glow', type: 'circle', source: 'dd-items', paint: { 'circle-radius': byZoom(1.4, 2.4, 3.4), 'circle-color': ['get', 'c'], 'circle-opacity': ['case', ['get', 'live'], ['*', 0.22, ['get', 'f']], 0], 'circle-blur': 1 } });
+  // live drops from people: filled dots; scheduled listings and outside posts: rings in the category's color
   add({ id: 'dd-dots', type: 'circle', source: 'dd-items', layout: { 'circle-sort-key': ['get', 'r'] },
-    paint: { 'circle-radius': byZoom(0.55, 1, 1.7), 'circle-color': ['case', ['get', 'sel'], '#ffffff', ['get', 'c']],
-      'circle-stroke-color': 'rgba(255,255,255,0.9)', 'circle-stroke-width': ['case', ['get', 'big'], 1.4, 0.4] } });
+    paint: { 'circle-radius': byZoom(0.55, 1, 1.7), 'circle-color': ['case', ['get', 'sel'], '#ffffff', ['get', 'live'], ['get', 'c'], '#0b1a2b'],
+      'circle-stroke-color': ['case', ['get', 'live'], 'rgba(255,255,255,0.9)', ['get', 'c']], 'circle-stroke-width': ['case', ['get', 'live'], ['case', ['get', 'big'], 1.4, 0.6], 2],
+      'circle-opacity': ['get', 'f'], 'circle-stroke-opacity': ['get', 'f'] } });
   add({ id: 'dd-labels', type: 'symbol', source: 'dd-labels', maxzoom: 9,
     layout: { 'text-field': ['get', 'text'], 'text-font': font, 'text-size': ['get', 'size'], 'text-offset': [0, 0.8], 'text-anchor': 'top', 'text-optional': true, 'symbol-sort-key': ['case', ['get', 'feat'], 0, 1] },
     paint: { 'text-color': ['case', ['get', 'feat'], '#ffd166', '#ffe9b8'], 'text-halo-color': '#07121c', 'text-halo-width': ['case', ['get', 'feat'], 1.8, 1.4] } });
 }
 function dotOf(it) {
-  const r = it.kind === 'artwork' ? 6.5 : it.src === 'drop' ? 6 : it.src === 'space' ? 5 : it.src === 'bluesky' || it.src === 'mastodon' ? 3.6 : 4.5;
-  return pt(it.lat, it.lng, { id: it.id, c: kindOf(it).color, r, big: r >= 5, sel: !!(S.item && S.item.id === it.id) });
+  const r = it.src === 'drop' ? 6 + Math.min(3, Math.log2(1 + (it.going || 0))) : it.src === 'space' ? 5 : it.src === 'bluesky' || it.src === 'mastodon' ? 3.6 : 4.5;
+  const f = freshness(it);
+  return pt(it.lat, it.lng, { id: it.id, c: kindOf(it).color, r, big: r >= 5, sel: !!(S.item && S.item.id === it.id), live: isLive(it), f: +(0.35 + 0.65 * f).toFixed(2), w: +clamp(heatW(it) / 5, 0.04, 1).toFixed(3) });
 }
 function heat01(w) { return clamp(Math.log2(1 + w) / 6, 0, 1); }
 
@@ -341,24 +381,18 @@ function draw(force) {
     drawForced = false; lastHeavy = now;
     const base = `${itemsRev}|${S.filter}|${hiddenItems.size}`;
     const ptsSig = `${base}|${S.item ? S.item.id : ''}`;
-    const heatSig = S.heatMode === 'all' ? `all|${S.heatRev}` : `now|${base}|${S.stats.cells.length}`;
+    const heatSig = S.heatMode === 'all' ? `all|${S.heatRev}` : 'now';
     const set = (id, feats) => { try { const s = map.getSource(id); if (s) s.setData(fc(feats)); } catch (e) { console.warn('data', id, e && e.message); } };
     let vis = null;
     if (ptsSig !== shown.pts) { shown.pts = ptsSig; vis = visible(); layersData.items = vis.slice(0, 4000).map(dotOf); set('dd-items', layersData.items); }
     if (heatSig !== shown.heat) {
       shown.heat = heatSig;
-      const cells = new Map(); // one soft glow per 1-degree square, not one per thing
-      if (S.heatMode === 'all') for (const [lat, lng, n] of S.heat) cells.set(lat + ',' + lng, [lat, lng, 1 + 62 * n / S.heatMax]);
-      else {
-        const bump = (lat, lng, w) => { const k = Math.round(lat) + ',' + Math.round(lng), c = cells.get(k) || [0, 0, 0]; c[0] += lat * w; c[1] += lng * w; c[2] += w; cells.set(k, c); };
-        for (const it of vis || visible()) bump(it.lat, it.lng, WEIGHT(it));
-        for (const [lat, lng, n] of S.stats.cells) bump(lat, lng, 3 * n);
-        for (const c of cells.values()) { c[0] /= c[2]; c[1] /= c[2]; }
-      }
-      layersData.heat = [...cells.values()].map(([lat, lng, w]) => pt(lat, lng, { t: heat01(w), s: 0.7 + heat01(w) * (S.heatMode === 'all' ? 1.3 : 0.9) }));
-      // the major art markets are always hot zones, whatever is posted this minute
-      for (const id of CREATIVE_HUBS) { const p = byId.get(id); layersData.heat.push(pt(p.lat, p.lng, { t: 0.9, s: 1.45, market: true })); }
+      // "now": the heat map layer reads the dots themselves (each carries its weight). "all time": one glow per 1-degree square
+      // from the server's running count. Nothing else: no city glows unless something real is happening there.
+      const all = S.heatMode === 'all';
+      layersData.heat = all ? S.heat.map(([lat, lng, n]) => { const w = 1 + 62 * n / S.heatMax; return pt(lat, lng, { t: heat01(w), s: 0.7 + heat01(w) * 1.3 }); }) : [];
       set('dd-heat', layersData.heat);
+      try { if (map.getLayer('dd-heatmap')) map.setLayoutProperty('dd-heatmap', 'visibility', all ? 'none' : 'visible'); } catch { /* fine */ }
     }
     // Home is always named on the globe, in gold: Canyon Road in Santa Fe, whether or not anything is posted there right now.
     const hot = hotPlaces(vis || visible()), home = byId.get('santa-fe');
@@ -479,7 +513,7 @@ function addItems(list, live) {
     if (!old) itemsRev++; else if (old.lat !== it.lat || old.lng !== it.lng || old.kind !== it.kind || old.mag !== it.mag) itemsRev++;
     if (live && !old && S.hydrated) {
       S.recent.push({ id: it.id, at: now });
-      if (it.kind !== 'artwork') S.tickQ.unshift(it.id); // the ticker is for the whole world, not one gallery's list
+      if (onMap(it)) S.tickQ.unshift(it.id); // the ticker shows what is on the map
     }
     if (S.item && S.item.id === it.id) { S.item = it; renderItem(); }
   }
@@ -501,8 +535,7 @@ function counts() {
   for (const k in CHIP_IDS) {
     const el = $(CHIP_IDS[k]);
     el.textContent = c[k] ? nf.format(c[k]) : '';
-    // a category with nothing in it right now stays out of the way (All always shows)
-    el.parentNode.hidden = k === 'newart' ? !NEW_ART_TAB : !c[k] && k !== 'all' && S.filter !== k;
+    el.parentNode.hidden = false; // All, Art, Music, Food & Drink always show, even when one is empty
   }
   liveText();
 }
@@ -539,7 +572,7 @@ async function loadFeed() {
     S.hydrated = true;
     // the newest things go first on the ticker, and a few ripple in so the world looks awake from the start
     const newest = [...S.items.values()].sort((a, b) => (b.start || b.ts) - (a.start || a.ts)).filter((it) => it.src !== 'space' && (it.start || it.ts) <= Date.now() + 5 * M);
-    const world = newest.filter((it) => it.kind !== 'artwork'); // the ticker and the first ripples are for the whole world, not one gallery's list
+    const world = newest.filter(onMap); // the ticker and the first ripples: what is on the map, not one gallery's list
     S.tickQ = world.slice(0, 60).map((it) => it.id);
     world.slice(0, 6).forEach((it, i) => setTimeout(() => { S.recent.push({ id: it.id, at: Date.now() }); drawRings(); }, 600 + i * 450));
     tick(true);
@@ -614,20 +647,24 @@ function openPlace(lat, lng, opts = {}) {
   S.tier = Math.max(0, rooms.findIndex((r) => r.tier === 'City'));
   S.shown = 40;
   $('pChat').open = false;
+  $('pChat').hidden = !MORE;
+  S.sel.spot = opts.spot || '';
   renderPlace();
   showSheet('placeSheet');
   if (!opts.noFly) flyZoom(c.lat, c.lng, opts.zoom ?? Math.max(S.view.zoom ?? 2, 3.2), { pitch: opts.pitch });
   drawRings();
 }
 function placeItems() {
-  const s = S.sel, f = FILTERS[S.filter] || FILTERS.all, now = Date.now(), out = [];
+  const s = S.sel, f0 = FILTERS[S.filter] || FILTERS.all, now = Date.now(), out = [];
+  const f = s.poi ? (it) => it.kind === 'artwork' || f0(it) : f0; // the gallery's own pieces show on its card
   for (const it of S.items.values()) {
     if (hiddenItems.has(it.id) || !f(it)) continue;
     const d = miles(s.lat, s.lng, it.lat, it.lng);
     if (d <= s.radius) out.push([it, d]);
   }
   // people's posts first, then artwork (newest first), then public posts, then listed spaces
-  const score = ([it]) => (it.src === 'drop' ? 0 : it.kind === 'artwork' ? 5e12 : it.src === 'space' ? 2e13 : 1e13) + (it.start && it.start > now - H && it.src !== 'bluesky' && it.src !== 'mastodon' ? Math.abs(it.start - now) : now - (it.start || it.ts) + 1e11);
+  // live drops first, hottest (newest, most confirmed) first; then listings and outside posts by heat; artwork and spaces last
+  const score = ([it]) => (it.src === 'drop' ? 0 : it.kind === 'artwork' ? 2e6 : it.src === 'space' ? 3e6 : 1e6) - heatW(it, now) * 1000 + Math.min(999, (now - (it.conf || it.ts)) / M);
   return out.sort((a, b) => score(a) - score(b)).map((x) => x[0]);
 }
 function renderPlace() {
@@ -661,10 +698,11 @@ function renderTiers() {
 function itemCard(it) {
   const li = document.createElement('li'), b = document.createElement('button'), k = kindOf(it), d = distText(it);
   b.className = 'card';
-  const tag = it.src === 'drop' ? `<span class="tag drop">💧 ${esc(k.label)}</span>` : it.src === 'space' ? '<span class="tag space">Space</span>' : `<span class="tag${it.kind === 'artwork' ? ' art' : ''}">${esc(k.label)}</span>`;
+  const c = CATS[catOf(it)];
+  const tag = it.src === 'drop' ? `<span class="tag drop">💧 Live</span>` : it.src === 'space' ? '<span class="tag space">Space</span>' : LISTING.has(it.src) ? '<span class="tag">📅 Listing</span>' : `<span class="tag${it.kind === 'artwork' ? ' art' : ''}">${esc(k.label)}</span>`;
   // the dot goes at the end of each piece, so a wrapped line never starts with one
   const bits = it.kind === 'artwork' ? [it.who ? esc(it.who) : '', it.price ? `<b>${esc(it.price)}</b>` : '', esc(it.place)].filter(Boolean)
-    : [esc(whenText(it)), it.place ? esc(it.place) : '', d != null && d < 3000 ? `${nf.format(d)} mi` : '', it.going ? `🙋 ${it.going}` : '', it.price ? esc(it.price) : '',
+    : [c ? esc(c.label) : '', esc(whenText(it)), it.venue ? esc(it.venue) : it.place ? esc(it.place) : '', d != null && d < 3000 ? `${nf.format(d)} mi` : '', it.going ? `✋ ${it.going}` : '', it.price ? esc(it.price) : '',
       it.src === 'drop' || it.src === 'space' ? '' : `via ${esc(SRC[it.src] || it.src)}`].filter(Boolean);
   const pic = it.img ? `<img class="k th" src="${esc(it.img)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : `<span class="k">${k.icon}</span>`;
   b.innerHTML = `${pic}<span style="min-width:0;flex:1"><span class="t">${esc(it.title)}</span><span class="m">${tag}${bits.map((x, n) => `<span>${x}${n < bits.length - 1 ? ' ·' : ''}</span>`).join('')}</span></span>`;
@@ -692,7 +730,7 @@ function renderPlaceList(list) {
 $('pMore').onclick = () => { S.shown += 40; renderPlaceList(); };
 $('pJoin').onclick = () => { const r = S.sel.rooms[S.tier]; openRoom(r.key); };
 $('pDrop').onclick = () => { const p = S.sel.p; S.dropAt = { lat: S.sel.lat, lng: S.sel.lng, label: p ? p.n : 'This spot' }; openDrop(true); };
-$('pShare').onclick = () => share(S.sel.title || (S.sel.p ? 'Art in ' + S.sel.p.n : 'Art on the map'), linkFor('at=' + S.sel.lat.toFixed(5) + ',' + S.sel.lng.toFixed(5)));
+$('pShare').onclick = () => share(S.sel.title ? S.sel.title.replace(/^\S+\s/, (m) => (/\p{L}/u.test(m) ? m : '')) : S.sel.p ? 'What’s happening in ' + S.sel.p.n : 'What’s happening', linkFor('at=' + (S.sel.spot || S.sel.lat.toFixed(5) + ',' + S.sel.lng.toFixed(5))));
 
 /* --------------------------------------------------------------- item */
 function openItem(it) {
@@ -703,36 +741,39 @@ function openItem(it) {
 }
 function renderItem() {
   const it = S.item, k = kindOf(it), d = distText(it), isMine = mine.has(it.id);
-  $('iIcon').textContent = k.icon;
-  const art = it.kind === 'artwork';
-  $('iKind').textContent = `${k.label} · ${SRC[it.src] || it.src}`;
+  const art = it.kind === 'artwork', live = isLive(it), listing = LISTING.has(it.src), c = CATS[catOf(it)];
+  $('iIcon').textContent = c && !art ? c.icon : k.icon;
+  // what it is, and whether a person just posted it or it is a scheduled listing
+  $('iKind').textContent = art ? `${k.label} · ${SRC[it.src] || it.src}` : [c ? c.label : k.label, live ? '💧 Live drop' : listing ? '📅 Scheduled listing' : it.src === 'space' ? 'Space' : 'via ' + (SRC[it.src] || it.src)].join(' · ');
   $('iWhen').textContent = art ? '' : whenText(it);
   const img = $('iImg');
   if (it.img) { if (img.dataset.src !== it.img) { img.dataset.src = it.img; img.src = it.img; } img.alt = it.title; img.hidden = false; } else { img.hidden = true; img.removeAttribute('src'); img.dataset.src = ''; }
   $('iTitle').textContent = it.src === 'bluesky' || it.src === 'mastodon' ? it.text || it.title : it.title;
   const facts = [];
   if (art && it.who) facts.push(`<b class="artist">${esc(it.who)}</b>`);
-  if (it.place || it.lat) facts.push(`📍 <b>${esc(placeLabel(it) || 'On the map')}</b>${art ? ' · 200 Canyon Road, Santa Fe' : d != null ? ` · ${nf.format(d)} mi from you` : ''}`);
+  if (it.place || it.lat) facts.push(`📍 <b>${esc(it.venue || placeLabel(it) || 'On the map')}</b>${art ? ' · 200 Canyon Road, Santa Fe' : d != null ? ` · ${nf.format(d)} mi away` : ''}`);
   if (it.start && it.start > Date.now() + 10 * M) facts.push(`🕒 <b>${esc(timeFmt.format(it.start))}</b>`);
-  if (it.who && !art) facts.push(`👤 ${esc(it.who)}`);
+  if (!art && onMap(it)) facts.push(it.going ? `✋ <b>${nf.format(it.going)} ${it.going === 1 ? 'person' : 'people'} confirmed</b>${it.conf ? ' · last ' + ago(it.conf) : ''}` : '✋ Be the first to confirm it’s happening');
+  if (live && it.exp) { const left = it.exp - Date.now(); facts.push(`⏳ Glows for ${left > H ? 'about ' + Math.round(left / H) + ' more hours' : Math.max(1, Math.round(left / M)) + ' more minutes'}`); }
   if (it.text && it.src !== 'bluesky' && it.src !== 'mastodon') facts.push(esc(it.text));
   if (it.price) facts.push(art ? `<b class="price">${esc(it.price)}</b>` : `💲 <b>${esc(it.price)}</b>`);
   if (it.cap) facts.push(`👥 Fits ${nf.format(it.cap)}`);
-  if (it.going) facts.push(`🙋 ${it.going} going`);
   $('iFacts').innerHTML = facts.map((f) => `<div>${f}</div>`).join('');
+  // I'm here · Get directions · Share (then the link to the original, and report)
   const acts = [];
-  if (it.url) acts.push(`<a class="btn primary" href="${esc(it.url)}" target="_blank" rel="noopener noreferrer nofollow ugc">${art ? 'View at the gallery' : it.src === 'drop' || it.src === 'space' ? '🔗 Open link' : it.src === 'curated' ? 'Official page' : 'Open on ' + esc(SRC[it.src] || 'source')}</a>`);
-  if (art || it.src === 'drop' || it.src === 'space') acts.push(`<a class="btn" href="https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=${it.lat.toFixed(6)},${it.lng.toFixed(6)}" target="_blank" rel="noopener noreferrer">🚶 Directions</a>`);
-  acts.push(`<button class="btn${saved.has(it.id) ? ' primary' : ''}" data-a="save">${saved.has(it.id) ? '♥ Saved' : '♡ Save'}</button>`);
-  if (!art && (it.src === 'drop' || it.src === 'space' || it._g === 'events')) acts.push(`<button class="btn${going.has(it.id) ? ' primary' : ''}" data-a="going">🙋 ${going.has(it.id) ? 'Going' : 'I’m going'}${it.going ? ' · ' + it.going : ''}</button>`);
-  acts.push('<button class="btn" data-a="chat">💬 Chat about it</button>', '<button class="btn" data-a="share">↗ Share</button>');
+  if (!art && onMap(it)) acts.push(`<button class="btn${going.has(it.id) ? '' : ' primary'}" data-a="going">${going.has(it.id) ? '✓ You’re here' : '✋ I’m here · still happening'}</button>`);
+  acts.push(`<a class="btn" href="https://www.google.com/maps/dir/?api=1&destination=${it.lat.toFixed(6)},${it.lng.toFixed(6)}" target="_blank" rel="noopener noreferrer">🧭 Get directions</a>`);
+  acts.push('<button class="btn" data-a="share">↗ Share</button>');
+  if (it.url) acts.push(`<a class="btn${art ? ' primary' : ''}" href="${esc(it.url)}" target="_blank" rel="noopener noreferrer nofollow ugc">${art ? 'View at the gallery' : live || it.src === 'space' ? '🔗 Open link' : it.src === 'curated' ? 'Official page' : 'Open on ' + esc(SRC[it.src] || 'source')}</a>`);
+  if (MORE) acts.push(`<button class="btn${saved.has(it.id) ? ' primary' : ''}" data-a="save">${saved.has(it.id) ? '♥ Saved' : '♡ Save'}</button>`, '<button class="btn" data-a="chat">💬 Chat about it</button>');
   acts.push(isMine ? '<button class="btn danger" data-a="del">🗑 Delete</button>' : '<button class="btn ghost" data-a="report">⚑ Report</button>');
   $('iActions').innerHTML = acts.join('');
   $('iNote').textContent = art ? 'From the gallery’s own website. Ask the gallery to confirm the piece is on display before you visit.'
-    : it.src === 'drop' || it.src === 'space' ? 'Posted anonymously on ART DROP. Not checked by us; meet in public places.'
+    : live ? 'A live drop, posted anonymously. Not checked by us; meet in public places. Tap “I’m here” to keep it on the map.'
+    : it.src === 'space' ? 'Posted anonymously on ART DROP. Not checked by us; meet in public places.'
     : it.src === 'bluesky' || it.src === 'mastodon' ? `A public post from ${SRC[it.src]}. It belongs to its author; open it to see the original.`
-      : it.src === 'curated' ? 'Looked up on the organizer’s own page. Dates and details can change: the official page is the one that counts.'
-        : `Data from ${SRC[it.src] || it.src}. Open it for the official details.`;
+      : it.src === 'curated' ? 'A scheduled listing, looked up on the organizer’s own page. Dates and details can change: the official page is the one that counts.'
+        : `A scheduled listing from ${SRC[it.src] || it.src}. Open it for the official details.`;
 }
 $('iActions').onclick = (e) => {
   const a = e.target.closest('[data-a]');
@@ -740,14 +781,17 @@ $('iActions').onclick = (e) => {
   const it = S.item;
   switch (a.dataset.a) {
     case 'going':
-      if (send({ t: 'going', id: it.id })) { if (going.has(it.id)) going.delete(it.id); else going.add(it.id); saveSet('dd.going', going); renderItem(); }
+      if (send({ t: 'going', id: it.id })) {
+        if (going.has(it.id)) going.delete(it.id); else { going.add(it.id); toast('✋ Thanks! You confirmed it’s still happening.'); }
+        saveSet('dd.going', going); renderItem();
+      }
       break;
     case 'save':
       if (saved.has(it.id)) saved.delete(it.id); else { saved.add(it.id); toast('Saved. Find it under ♡ Saved at the top.'); }
       saveSet('dd.saved', saved); renderItem(); counts();
       break;
     case 'chat': openRoom(eventRoom(it.id), kindOf(it).icon + ' ' + it.title.slice(0, 48)); break;
-    case 'share': share(it.title.slice(0, 100), linkFor('item=' + encodeURIComponent(it.id))); break;
+    case 'share': share(it.title.slice(0, 100) + (it.venue ? ' · ' + it.venue : ''), linkFor('item=' + encodeURIComponent(it.id))); break;
     case 'report':
       send({ t: 'ireport', id: it.id });
       hiddenItems.add(it.id); saveSet('dd.hidden', hiddenItems);
@@ -884,37 +928,61 @@ function chipRow(box, opts, cur, onPick) {
     return b;
   }));
 }
-const WHEN = [['now', 'Right now'], ['1h', 'In an hour'], ['tonight', 'Tonight'], ['tomorrow', 'Tomorrow'], ['pick', 'Pick a time']];
-function startTime() {
-  const now = new Date();
-  switch (S.dropWhen) {
-    case '1h': return Date.now() + H;
-    case 'tonight': { const t = new Date(now); t.setHours(20, 0, 0, 0); return t > now ? +t : Date.now() + H; }
-    case 'tomorrow': { const t = new Date(now); t.setDate(t.getDate() + 1); t.setHours(19, 0, 0, 0); return +t; }
-    case 'pick': { const v = Date.parse($('dPick').value); return isFinite(v) ? v : Date.now(); }
-    default: return Date.now();
+// Posting (Dec 18 2026): what's happening, a category, where (your spot or a public venue nearby), how long. DROP IT.
+const DURS = [['1h', '1 hour'], ['3h', '3 hours'], ['today', 'Today']];
+const endOfToday = () => { const t = new Date(); t.setHours(23, 59, 0, 0); return +t; };
+// public venues from the map's own data (galleries, museums, theatres, cinemas, restaurants, cafes, bars) near a spot
+const VENUE_CLASSES = new Set(['art_gallery', 'museum', 'theatre', 'cinema', 'music', 'restaurant', 'cafe', 'bar', 'beer', 'ice_cream', 'bakery', 'fast_food', 'attraction']);
+function venuesNear(lat, lng) {
+  if (!map || !vecSrc) return [];
+  let feats = [];
+  try { feats = map.querySourceFeatures(vecSrc, { sourceLayer: 'poi' }); } catch { return []; }
+  const seen = new Set(), out = [];
+  for (const f of feats) {
+    const pr = f.properties || {}, g = f.geometry;
+    if (!pr.name || !VENUE_CLASSES.has(pr.class) || pr.subclass === 'artwork' || !g || g.type !== 'Point') continue;
+    const name = galName(pr.name), [vlng, vlat] = g.coordinates, d = miles(lat, lng, vlat, vlng);
+    if (d > 0.3 || seen.has(name)) continue;
+    seen.add(name);
+    out.push({ name, lat: vlat, lng: vlng, d });
   }
+  return out.sort((a, b) => a.d - b.d).slice(0, 8);
 }
 function whereLabel(at) {
   if (at) return '📍 ' + at.label;
+  if (S.here) return '📍 Where you are now';
   if (S.me && S.me.at) return '📍 Your area' + (S.me.city ? ` (${S.me.city})` : '');
   return 'Tap “Pick on map”';
 }
+function renderWhere() {
+  $('dWhere').textContent = whereLabel(S.dropAt);
+  const spot = S.dropAt && !S.dropAt.venue ? S.dropAt : S.dropAt && S.dropAt.from ? S.dropAt.from : S.here;
+  const list = spot ? venuesNear(spot.lat, spot.lng) : [];
+  const box = $('dVenues');
+  box.hidden = !list.length;
+  box.replaceChildren(...list.map((v) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'chip' + (S.dropAt && S.dropAt.venue === v.name ? ' on' : ''); b.textContent = '🏛️ ' + v.name;
+    b.onclick = () => { S.dropAt = S.dropAt && S.dropAt.venue === v.name ? S.dropAt.from : { lat: v.lat, lng: v.lng, label: v.name, venue: v.name, from: spot }; renderWhere(); };
+    return b;
+  }));
+}
 function dropKinds() {
-  chipRow($('dKinds'), DROP_KINDS, S.dropKind, (v) => { S.dropKind = v; S.dropAuto = false; $('dAuto').textContent = ''; });
-  const on = $('dKinds').querySelector('.chip.on');
-  if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest', inline: 'center' });
+  chipRow($('dKinds'), POST_CATS, S.dropKind, (v) => { S.dropKind = v; S.dropAuto = false; $('dAuto').textContent = ''; });
 }
 function openDrop(keepWhere) {
   if (store.get('dd.gate') !== '2') return needAdult(() => openDrop(keepWhere));
   if (!keepWhere) S.dropAt = null;
-  if (!$('dText').value.trim()) { S.dropAuto = true; S.dropKind = 'event'; $('dAuto').textContent = ''; if (!$('dLink').value) $('dMore').open = false; }
+  if (!$('dText').value.trim()) { S.dropAuto = true; S.dropKind = 'art'; $('dAuto').textContent = ''; }
   dropKinds();
-  chipRow($('dWhen'), WHEN, S.dropWhen, (v) => { S.dropWhen = v; $('dPick').hidden = v !== 'pick'; });
-  $('dPick').hidden = S.dropWhen !== 'pick';
-  $('dWhere').textContent = whereLabel(S.dropAt);
+  chipRow($('dDur'), DURS, S.dropDur, (v) => { S.dropDur = v; });
+  renderWhere();
   closeSheet('placeSheet');
   showSheet('dropSheet');
+  // suggest the spot automatically: the phone's location if it is allowed (it stays on the phone until you post)
+  if (!S.dropAt && !S.here && navigator.geolocation) {
+    navigator.geolocation.getCurrentPosition((pos) => { S.here = { lat: pos.coords.latitude, lng: pos.coords.longitude }; if ($('dropSheet').classList.contains('show')) renderWhere(); }, () => {}, { enableHighAccuracy: true, timeout: 7000, maximumAge: 300000 });
+  }
 }
 $('dText').oninput = () => {
   $('dCount').textContent = $('dText').value.length + '/140';
@@ -926,13 +994,13 @@ $('dText').oninput = () => {
 $('dropBtn').onclick = () => openDrop(false);
 $('dMove').onclick = () => { S.picking = 'drop'; closeSheet('dropSheet'); toast('Tap the map where it is'); };
 $('dGo').onclick = () => {
-  const x = $('dText').value.trim(), link = $('dLink').value.trim();
-  if (x.length < 3) return toast('Say what it is first.', true);
+  const x = $('dText').value.trim();
+  if (x.length < 3) return toast('Say what’s happening first.', true);
   const why = checkText(x);
   if (why) return toast(why, true);
-  if (link && !okLink(link)) return toast('That link doesn’t look right. Use a full https:// address.', true);
-  if (!S.dropAt && !(S.me && S.me.at)) { S.picking = 'drop'; closeSheet('dropSheet'); return toast('Tap the map where it is'); }
-  if (send({ t: 'drop', x, k: S.dropKind, start: startTime(), at: S.dropAt ? [S.dropAt.lat, S.dropAt.lng] : null, link: link ? okLink(link) : '' })) {
+  const at = S.dropAt || S.here;
+  if (!at && !(S.me && S.me.at)) { S.picking = 'drop'; closeSheet('dropSheet'); return toast('Tap the map where it is'); }
+  if (send({ t: 'drop', x, k: S.dropKind, at: at ? [at.lat, at.lng] : null, venue: S.dropAt && S.dropAt.venue ? S.dropAt.venue : '', dur: S.dropDur, until: endOfToday() })) {
     $('dGo').disabled = true;
     S.pending = 'drop';
     setTimeout(() => { $('dGo').disabled = false; }, 2500);
@@ -978,31 +1046,46 @@ const nearSantaFe = () => !(S.me && S.me.at) ? false : miles(S.me.at[0], S.me.at
 /** The flagship: fly down to Canyon Road and open everything on it. */
 function goCanyon() {
   hidePanel('docs');
-  openPlace(CANYON.lat, CANYON.lng, { exact: true, radius: CANYON.radius, title: 'Canyon Road, Santa Fe', zoom: CANYON.zoom, pitch: 50 });
+  openPlace(CANYON.lat, CANYON.lng, { exact: true, radius: CANYON.radius, title: 'Canyon Road, Santa Fe', zoom: CANYON.zoom, pitch: 50, spot: 'canyon-road' });
 }
 $('canyonBtn').onclick = goCanyon;
 // The Canyon Rd tab is off (Jeffrey, Dec 16 2026): the app is not mainly about Canyon Road, and nobody is sent there on arrival.
 // Canyon Road keeps its gold name on the globe and a line in the menu.
 const CANYON_TAB = false;
 $('canyonBtn').hidden = !CANYON_TAB;
-/** Art around you. With permission the phone's own location is used (it stays on the phone); otherwise the rough area. */
-function showMyArea(precise) {
-  if (precise) return openPlace(precise.lat, precise.lng, { exact: true, radius: 0.6, title: 'A short walk from you', zoom: 15.2, pitch: 45 });
+/** Near me: center the map on you. With permission the phone's own location is used (it stays on the phone); otherwise the rough area. */
+function centerOnMe(precise) {
+  closeSheet('placeSheet'); closeSheet('itemSheet');
+  if (precise) { S.here = precise; markTap(precise.lat, precise.lng); flyZoom(precise.lat, precise.lng, 15, { pitch: 0 }); return toast('📍 You are here'); }
   const [lat, lng] = S.me.at, city = nearest(lat, lng, 150) || { lat, lng };
-  openPlace(city.lat, city.lng, { exact: true, radius: 100, title: 'Within 100 miles of you', zoom: 9.5, pitch: 0 });
+  flyZoom(city.lat, city.lng, 11, { pitch: 0 });
+  toast('📍 Your area' + (city.n ? ': ' + city.n : ''));
 }
 $('nearBtn').onclick = () => {
-  const rough = () => { if (S.me && S.me.at) showMyArea(); else toast('We couldn’t tell where you are. Tap the map instead.', true); };
+  const rough = () => { if (S.me && S.me.at) centerOnMe(); else toast('We couldn’t tell where you are. Tap the map instead.', true); };
   if (!navigator.geolocation) return rough();
-  toast('Finding what is near you…');
-  navigator.geolocation.getCurrentPosition((pos) => showMyArea({ lat: pos.coords.latitude, lng: pos.coords.longitude }), rough, { enableHighAccuracy: true, timeout: 7000, maximumAge: 120000 });
+  navigator.geolocation.getCurrentPosition((pos) => centerOnMe({ lat: pos.coords.latitude, lng: pos.coords.longitude }), rough, { enableHighAccuracy: true, timeout: 7000, maximumAge: 120000 });
 };
-/** Open on what is happening around you. If we can't tell where you are, the globe stays as it is. */
+/** Happening now: everything going on around you (or around what is on screen when you have zoomed in somewhere), hottest first.
+ *  Nothing within reach: look a little wider, then at the whole world, so the first screen is never empty. */
+function happeningNow(at, wide) {
+  const z = S.view.zoom ?? 2;
+  const onScreen = !at && z >= 8;
+  const c = at || (onScreen ? { lat: S.view.lat, lng: S.view.lng } : S.here || (S.me && S.me.at ? { lat: S.me.at[0], lng: S.me.at[1] } : null));
+  const tries = onScreen ? [clamp(milesPerPx(c.lat, z) * Math.max(innerWidth, innerHeight) * 0.6, 0.3, 80)] : c ? [25, 100] : [];
+  const count = (lat, lng, r) => { let n = 0; for (const it of S.items.values()) if (!hiddenItems.has(it.id) && FILTERS.all(it) && miles(lat, lng, it.lat, it.lng) <= r) n++; return n; };
+  const r = tries.find((x, i) => i === tries.length - 1 || count(c.lat, c.lng, x) > 0);
+  if (c && (count(c.lat, c.lng, r) || !wide)) return openPlace(c.lat, c.lng, { exact: true, radius: r, title: '🔥 Happening now', noFly: onScreen, zoom: r > 30 ? 8.5 : 10.5, pitch: 0 });
+  openPlace(S.view.lat, S.view.lng, { exact: true, radius: 12500, title: '🔥 Happening now around the world', noFly: true });
+}
+$('nowBtn').onclick = () => happeningNow();
+$('livePill').onclick = () => happeningNow();
+/** First open: what's happening around you, right away. If we can't tell where you are, the world's busiest first. */
 function areaFirst() {
   if (S.areaShown || !(S.me && S.me.at)) return;
   if (['room', 'item', 'at', 'g'].some((k) => params.get(k))) return; // a shared link opens what it points at instead
   S.areaShown = true;
-  setTimeout(() => { if (S.sel || S.item || document.querySelector('.panel.show, .sheet.show')) return; showMyArea(); }, 700);
+  setTimeout(() => { if (S.sel || S.item || document.querySelector('.panel.show, .sheet.show')) return; happeningNow(null, true); }, 700);
 }
 // Chat: straight into the chat for your city (or the whole world if we can't tell where you are).
 $('chatBtn').onclick = () => {
@@ -1089,11 +1172,11 @@ $('galBtn').onclick = () => {
 /* ---------------------------------------------------------------- menu & docs */
 const DOCS = {
   how: ['How ART DROP works', `
-    <p>ART DROP is a live map of creative events around the world: art, music, festivals, the stage and film. It is about creativity and connection.</p>
-    <h3>🖼️ Discover</h3><ul><li><b>Gold dots</b> are new artwork. Tap one for the photo, the artist, the price and a link to the gallery.</li><li><b>White dots with a gold ring</b> are galleries and museums. Tap one to see what is on the map there and get walking directions.</li><li>Purple is an opening, blue an exhibition, red an artist painting live, pink is live music.</li><li>The big creative cities always glow. Tap one to see what is on there.</li></ul>
-    <h3>🚶 Explore</h3><ul><li>Tap <b>Galleries</b> for the ones in view and a five-stop art walk you can open in Google Maps.</li><li>Tap <b>Near me</b> for art a short walk from where you stand.</li><li>Pinch out and the map becomes a globe; pinch in for streets and buildings.</li></ul>
-    <h3>＋ Post</h3><ul><li>Know of a show, a gig, an opening or an artist at work? Post it in one line. It shows on the map for 24 hours; a gallery or studio stays 7 days.</li></ul>
-    <h3>💬 Talk</h3><ul><li>Chat, groups and 1-on-1 Meet are in the menu, for adults. Every place and every piece has its own chat.</li></ul>`],
+    <p>ART DROP shows what’s happening around you right now: art, music, food and drink. People who are there drop it on the map.</p>
+    <h3>🔥 The heat map</h3><ul><li>Every drop glows. More drops close together, and more people saying “I’m here”, make a bigger, hotter glow.</li><li>Glows fade as things get older and disappear when they’re over.</li><li><b>Filled dots</b> are live drops from people. <b>Rings</b> are scheduled listings and posts from elsewhere.</li><li>Red is art, purple is music, orange is food and drink.</li></ul>
+    <h3>💧 Drop something</h3><ul><li>Tap <b>＋ Drop</b>: say what’s happening, pick the category and the place, choose how long (1 hour, 3 hours or today). That’s it.</li></ul>
+    <h3>✋ Still happening?</h3><ul><li>At a drop? Tap <b>I’m here</b>. It keeps it on the map and shows others it’s worth going.</li></ul>
+    <h3>📍 Find it</h3><ul><li><b>Near me</b> puts the map on you. <b>Happening now</b> lists what’s going on around you, hottest first. Every drop has directions and a link to share.</li></ul>`],
   rules: ['Rules', `
     <ul><li>Looking around is open to everyone. Chat, posting, groups and Meet are for people 18 and older.</li><li>No harassment, hate, threats or bullying.</li><li>No sexual content. None.</li><li>No links, socials, emails or phone numbers in chat (posts get one link field).</li><li>Don't post anyone's private info, home address or photos of them.</li><li>Only post events, art and places that are real.</li></ul>
     <p>Three reports from different people and you're out: 2 hours, then a day, then a week. Every post and message has a Report button. In an emergency, call your local emergency number.</p>`],
@@ -1121,14 +1204,15 @@ function menuDoc() {
   $('docBody').innerHTML = `<div class="menu-list">
     <button class="btn primary" data-m="share">↗ Share ART DROP with a friend</button>
     <button class="btn" data-m="canyon">🎨 Canyon Road, Santa Fe</button>
+    <button class="btn" data-m="galleries">🏛️ Galleries on the map here</button>
     <button class="btn" data-m="how">❓ How ART DROP works</button>
-    <button class="btn" data-m="gallery">🖼️ Put your gallery's new work on the map</button>
-    <div class="menu-head">Talk · for adults</div>
+    <button class="btn" data-m="gallery">📣 Venues: get your events on the map, free</button>
+    ${MORE ? `<div class="menu-head">Talk · for adults</div>
     <button class="btn" data-m="chat">💬 Chat with people in your city</button>
     <button class="btn" data-m="groups">👥 Groups${$('gBadge').hidden ? '' : ' · ' + $('gBadge').textContent + ' new'}</button>
     <button class="btn" data-m="meet">👋 Meet an art lover, 1-on-1</button>
     <button class="btn" data-m="spaces">🏠 Studios and spaces to rent or share</button>
-    <div class="field" style="margin:6px 0"><span>Your name in chats (anonymous)</span><div class="row" style="margin:0"><input class="input grow" id="nameInput" maxlength="24" value="${esc(myName)}" style="flex:1"><button class="btn" id="nameSave">Save</button></div></div>
+    <div class="field" style="margin:6px 0"><span>Your name in chats (anonymous)</span><div class="row" style="margin:0"><input class="input grow" id="nameInput" maxlength="24" value="${esc(myName)}" style="flex:1"><button class="btn" id="nameSave">Save</button></div></div>` : ''}
     <div class="menu-head">About</div>
     <button class="btn" data-m="sources">📡 Where it comes from</button>
     <button class="btn" data-m="rules">📜 Rules</button>
@@ -1137,7 +1221,7 @@ function menuDoc() {
     <a class="btn" href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a>
     <p class="note" style="text-align:center">Free. Made on Canyon Road, Santa Fe. 💧</p></div>`;
   showPanel('docs');
-  $('nameSave').onclick = () => {
+  if ($('nameSave')) $('nameSave').onclick = () => {
     const n = $('nameInput').value.trim();
     if (n.length < 2) return toast('At least 2 letters.', true);
     const why = checkText(n);
@@ -1151,14 +1235,13 @@ $('docBody').onclick = (e) => {
   const b = e.target.closest('[data-m]');
   if (!b) return;
   const m = b.dataset.m;
-  const go = { canyon: goCanyon, how: () => openDoc('how'), rules: () => openDoc('rules'), sources: sourcesDoc, contact: () => { hidePanel('docs'); openContact(); },
-    share: () => share('A live map of galleries and new art', location.origin + location.pathname),
+  const go = { canyon: goCanyon, galleries: () => { hidePanel('docs'); $('galBtn').click(); }, how: () => openDoc('how'), rules: () => openDoc('rules'), sources: sourcesDoc, contact: () => { hidePanel('docs'); openContact(); },
+    share: () => share('What’s happening around you: art, music, food & drink, live on a map', location.origin + location.pathname),
     gallery: () => { hidePanel('docs'); S.contactKind = 'business'; openContact('gallery'); },
     chat: () => needAdult(() => { hidePanel('docs'); $('chatBtn').click(); }), groups: () => needAdult(() => { hidePanel('docs'); $('groupsBtn').click(); }),
     meet: () => needAdult(() => { hidePanel('docs'); $('meetBtn').click(); }), spaces: () => { hidePanel('docs'); openSpaces(); } };
   if (go[m]) go[m]();
 };
-$('livePill').onclick = () => (NEW_ART_TAB ? openArt() : $('galBtn').click());
 function openContact(about) {
   S.contactAbout = about || '';
   chipRow($('cKinds'), [['feedback', '💡 Feedback'], ['problem', '🐞 Problem'], ['legal', '⚖️ Takedown / legal'], ['business', '💼 Business']], S.contactKind, (v) => { S.contactKind = v; });
@@ -1178,8 +1261,7 @@ $('filters').onclick = (e) => {
   document.querySelectorAll('#filters .chip').forEach((c) => c.classList.toggle('on', c === b));
   draw(true);
   if (S.sel && $('placeSheet').classList.contains('show')) renderPlace();
-  if (!visible().length) toast('Nothing here right now. Tap 🌍 All to see everything again.');
-  else if (S.filter === 'saved') openPlace(S.view.lat, S.view.lng, { exact: true, radius: 12000, title: '♡ Saved', noFly: true });
+  if (!visible().length) toast('Nothing in this category right now. Be the first: tap ＋ Drop.');
 };
 
 /* -------------------------------------------------------------- connection */
@@ -1278,7 +1360,7 @@ function onMsg(m) {
       toast(m.x);
       if (m.id && S.pending) {
         mine.add(m.id); saveSet('dd.mine', mine);
-        if (S.pending === 'drop') { $('dText').value = ''; $('dLink').value = ''; $('dCount').textContent = '0/140'; closeSheet('dropSheet'); }
+        if (S.pending === 'drop') { $('dText').value = ''; $('dCount').textContent = '0/140'; closeSheet('dropSheet'); }
         else { ['sName', 'sText', 'sPrice', 'sCap', 'sLink'].forEach((id) => { $(id).value = ''; }); closeSheet('spaceSheet'); }
         S.pending = null;
         setTimeout(() => { const it = S.items.get(m.id); if (it) { flyTo(it.lat, it.lng, 1.2); S.taps.push({ lat: it.lat, lng: it.lng, until: Date.now() + 2500 }); drawRings(); } }, 300);
@@ -1604,8 +1686,9 @@ function afterGate() {
   if (code) { S.peekCode = code; send({ t: 'gpeek', code }, true); }
   const room = legacyRoom(params.get('room'));
   if (room) setTimeout(() => openRoom(room), 400);
-  const at = (params.get('at') || '').split(',').map(Number);
-  if (at.length === 2 && at.every(isFinite)) setTimeout(() => openPlace(at[0], at[1], { exact: true, radius: 0.3, zoom: 15.5 }), 1500);
+  const raw = (params.get('at') || '').toLowerCase(), spot = SPOTS[raw], at = raw.split(',').map(Number);
+  if (spot) setTimeout(() => openPlace(spot.lat, spot.lng, { exact: true, radius: spot.r, title: spot.name, zoom: 15.3, pitch: 45, spot: raw }), 1500);
+  else if (at.length === 2 && at.every(isFinite)) setTimeout(() => openPlace(at[0], at[1], { exact: true, radius: 0.3, zoom: 15.5 }), 1500);
   deepLinkItem();
 }
 
@@ -1627,4 +1710,4 @@ else { window.__ddGlobe = startGlobe; setTimeout(startGlobe, 20000); } // no lib
 setInterval(() => { if (!DEMO && document.visibilityState === 'visible') fetch('/feed.json', { cache: 'no-store' }).then((r) => r.json()).then((j) => { setHeat(j.heat); addItems(j.items, false); }).catch(() => {}); }, 15 * M);
 window.__ddBoot = 1; // tells the plain script in index.html that the app started
 if ($('bootHelp')) $('bootHelp').hidden = true;
-window.__dd = { S, onMsg, openPlace, openItem, openGroup, tapAt, draw, sunAt, layersData, kindOf, goCanyon, openGallery, get map() { return map; } }; // handy for tests and debugging
+window.__dd = { S, onMsg, openPlace, openItem, openGroup, tapAt, draw, sunAt, layersData, kindOf, catOf, heatW, goCanyon, openGallery, happeningNow, guessKind, get map() { return map; } }; // handy for tests and debugging

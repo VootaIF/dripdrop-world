@@ -33,49 +33,41 @@ keep explanations plain, make the change, test it, ship it.
 - Storage: Durable Object SQLite tables `feed`, `bans2`, `chat`, `inbox`, `meta`, `groups`, `gmsg` in the instance named `earth`.
 
 ## Product rules
-- The app is **ART DROP** since Dec 16, 2026 (Jeffrey). Its focus is creativity and connection: all creative events
-  around the globe (art, music, festivals, the stage, film), and people adding their own. Music is art too.
-  The address and the Worker keep the old name (`dripdrop-world`). Legal pages say "formerly DRIP DROP".
-- The page opens straight onto the map with no screen in the way, on the person's own area (the globe if we can't
-  tell where they are). Nobody is sent to Canyon Road on arrival (Jeffrey, Dec 16 2026).
-- Bottom bar: Near me, ＋ Post, Galleries. The Canyon Rd tab is off (`CANYON_TAB = false`); Canyon Road keeps a line
-  in the menu and its gold name on the globe. Chat, groups, Meet and creative spaces are in the menu. Stranger matching (Meet) never goes back on the main screen.
-- 18+ is asked once, the first time someone posts, chats, joins a group or uses Meet (`needAdult` in
-  `public/app.js`): one button, "I'm 18 or older · Continue", plus "Not now". No checkbox, no sign-up.
-- The New art tab is off for now (Jeffrey, Dec 16 2026): it is a worldwide app and must not look like it is about
-  one gallery. `NEW_ART_TAB = false` in `public/app.js` hides the bottom-bar button, the chip and the picture grid;
-  gallery artwork also stays out of the ticker and the first ripples. The pieces still show on the gallery's own
-  card and as dots. The version with the tab is kept on the branch `reference-new-art-v1` (commit 85f8761); see it at
-  `https://raw.githack.com/VootaIF/dripdrop-world/reference-new-art-v1/public/index.html`.
-- Balance (Jeffrey, Dec 16 2026): art events around the globe are the main idea; Canyon Road and New Mexico art are
-  highlighted and a priority, without taking the app over. Today that means: a gold "Canyon Road · Santa Fe" label
-  always on the globe (`draw()`), a Canyon Road line in the menu, and one New Mexico search in every four minutes
-  (`NM_QUERIES` in `src/sources.js`). The ticker, the chips and the first screen for people elsewhere stay worldwide.
-- Who it is for (Jeffrey, Dec 16 2026): collectors and art enthusiasts seeing where the hot art events are right now,
-  in every major art market. `ART_MARKETS` in `public/places.js` lists them (the big U.S. markets, every Art Basel
-  host, the main art capitals). They are always hot zones on the heat map and always named on the globe, even on
-  a quiet day, and one of them is searched every minute (`bskyPlan`). Santa Fe is one of them and keeps the gold
-  label: the app should bring attention to Santa Fe and Canyon Road, but it is not an app about only them.
-- Next to design with Jeffrey (not built): new art and art districts chosen by where the person is, instead of a
-  fixed Canyon Road and a single gallery. Do not bring the New art tab back until that exists.
+- **The simplified ART DROP (Jeffrey, Dec 18 2026).** One question: "What's happening around me right now?", answered within
+  five seconds of opening. Snapchat Map meets Yik Yak for the creative world. Do not add features until this version has
+  been tested with real users. The address and the Worker keep the old name (`dripdrop-world`).
+- Three categories only: Art (red `#ff5d6c`), Music (purple `#b57bff`), Food & Drink (orange `#ffa64d`). `CATS`/`CAT_OF`
+  in `public/app.js` map every kind to one; anything in none stays off the map. Chips: All, Art, Music, Food & Drink.
+- Three buttons: Near me (centers the map on you), ＋ Drop, Happening now (`happeningNow()`: what is around you, hottest
+  first; wider, then the whole world, if nothing is near). The first screen is Happening now. No intro screens.
+- Posting (`openDrop`): what's happening (one line), category (guessed by `guessKind`, art when unsure), where (your
+  spot, or a public venue nearby from the map's own POI data, `venuesNear`), how long (1 hour · 3 hours · Today), DROP IT.
+  No link, no start time, no profile. 18+ is confirmed once before the first post (`needAdult`).
+- Heat: only real activity (`heatW`). A live drop counts most, every "I'm here" adds, everything cools over 6 hours from
+  the last post or confirmation; listings and outside posts count a little; artwork counts nothing. Drawn with MapLibre's
+  `heatmap` layer on the dots (`dd-heatmap`); "Busiest: all time" shows the server's per-square counts instead.
+  No permanent heat anywhere: the big creative cities (`CREATIVE_HUBS`) stay named on the globe but only glow if active.
+- "I'm here · still happening" (`going` on the server) toggles a confirmation, stamps `conf`, and gives a live drop near
+  its end another hour (never past a day after posting). Item cards: posted how long ago, people confirmed, distance,
+  I'm here · Get directions · Share. Every drop has its own link (`?item=`).
+- Live drops from people are filled dots; scheduled listings (`LISTING`: event guide, ticket feeds) and outside posts
+  are rings, and say so on their cards.
+- Hidden, not deleted (`MORE = ?more`): chat, groups, Meet, creative spaces, Save, the New art grid, the Galleries and
+  Canyon Rd buttons. Galleries and Canyon Road are in the menu. The tests run the hidden features with `?more`.
+- Links for QR signs: `?at=canyon-road`, `?at=plaza`, `?at=railyard` (`SPOTS`), or `?at=lat,lng`.
+- Launch plan: Santa Fe first (Canyon Road, the Plaza, the Railyard, downtown); the map works worldwide. The scheduled
+  event research ("ART DROP event research") is paused to save usage; the event guide (`src/curated.js`) can be filled
+  by hand with confirmed public events.
+- The gallery's own artwork (Acosta Strong, hourly from its website) shows only on the gallery's card, never as dots.
 - Anonymous. People's posts are text only. Pictures come only from a verified gallery's own site with the
   owner's permission: today only Acosta Strong Fine Art (`fetchers.acosta` in `src/sources.js`, the public
   WooCommerce listing, hourly), always with artist, price and a link back. Sold pieces are skipped.
-- Outside posts (Bluesky, Mastodon) are kept only when they are creative: art (`ART`), or music, festivals, the stage
-  and film (`MUSIC`); see `CREATIVE` and `creativeKind` in `src/sources.js`. Sections: Music (pink), Festivals, stage
-  & film, plus the art sections.
 - Event guide: `src/curated.js` is a checked list of real events looked up on organizers' own pages (facts, one line
   in our own words, a link to the official page; never copied text, never invented). `normCurated` shows each from
   three weeks before it starts until it ends. `test/curated.test.js` validates every entry. A scheduled task
   ("ART DROP event research") re-researches the list with subagents and pushes it; it may only change that file.
-- `CREATIVE_HUBS` in `public/places.js` = the art markets plus music cities: always hot zones, always named, and one
-  is searched every minute.
 - Ticketmaster and SeatGeek feeds (music, festivals, theatre, film only; no sports) run only once Jeffrey adds a free
   key in `/admin`. Claude must not enter keys.
-- Posting is one box and one button. The section is guessed from the text (`guessKind`) and can be changed with a
-  tap; time and link sit under "More options". Colors (`KIND`): gold = new art, purple = opening, blue =
-  exhibition, red = live painting, white = gallery. Things happening last 24 hours; posts about a place
-  (`PLACE_KINDS`: gallery, studio, museum and the older place kinds) last 7 days.
 - Nothing paid is shown anywhere: no VIP, boosts, ticketing, memberships or "coming soon" notes.
 - The map is MapLibre GL (globe projection) on OpenFreeMap's `dark` style, recoloured to navy in `styleMap()`;
   our own layers are added in `addLayers()` (3D buildings from zoom 14, gallery and museum dots from the map's
@@ -90,12 +82,12 @@ keep explanations plain, make the change, test it, ship it.
   Nothing people tap is under 44 px; no text under 12 px. The `.boot` help box stays plain CSS on purpose.
 - Speed rules: no `backdrop-filter` on small always-visible pieces (only big cards, and never under `html.lite`);
   animate only transform and opacity; `draw()` pushes data to a map layer only when its signature changed.
-- Heat map (labelled "Busiest" in the app) has two modes: "now" (what is on the map) and "all time" (a running count per 1-degree square kept by
-  the server in `heat`, saved inside the 10-minute snapshot; counting began Dec 15, 2026 UTC).
 - Not built yet, from Jeffrey's ART DROP notes (build only when he asks): art walks by taste, time and budget; art
   passport with QR stamps; collector accounts and alerts; gallery dashboards; other galleries' artwork (each
   needs the owner's permission); "open now"; other cities.
-- Money comes later (Jeffrey, Dec 14 2026): promoted events and galleries, premium, a per-ticket fee, gallery
-  plans. Build none of it until he asks; anything paid must be labeled as promoted.
+- Money comes later (Jeffrey, Dec 14 and 18 2026): promoted pins, verified business profiles, sponsored districts,
+  featured placements, analytics, ticket referrals. Build none of it until people use the app regularly and he asks;
+  paid promotion is always labeled and never adds to organic heat.
+- Outside posts (Bluesky, Mastodon) are kept only when they are about art or music (`CREATIVE` in `src/sources.js`).
 - Third-party posts: excerpts only, link to the original, expire in 3 hours, respect opt-outs
   (Bluesky `!no-unauthenticated`, Mastodon `noindex`/`discoverable: false`).

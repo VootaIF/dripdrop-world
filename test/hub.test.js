@@ -141,6 +141,25 @@ test('drops: post, see it live, RSVP, limits, report to remove, delete own', () 
   const noArea = w.join({ at: null, dev: 'nowhere' });
   noArea.say({ t: 'drop', x: 'where am i' });
   assert.match(noArea.last('err').x, /Tap the globe/);
+  // the simple post (Dec 18 2026): a category, a public venue, and how long it glows
+  const q = w.join({ dev: 'quick' });
+  q.say({ t: 'drop', x: 'Live painting demo, come watch', k: 'art', at: [35.68354, -105.93388], venue: 'Acosta Strong Fine Art', dur: '1h' });
+  assert.match(q.last('ok').x, /for an hour/);
+  const d1 = w.hub.items.get(q.last('ok').id);
+  assert.equal(d1.venue, 'Acosta Strong Fine Art');
+  assert.ok(Math.abs(d1.lat - 35.6835) < 0.0002, 'a venue lands on the venue, not 100 m off');
+  assert.ok(Math.abs(d1.exp - (w.now() + H)) < 1000, 'an hour');
+  // still happening: a confirmation near the end keeps it on the map another hour, never past a day
+  w.tick(50 * 6e4);
+  b.say({ t: 'going', id: d1.id });
+  assert.ok(d1.exp >= w.now() + H - 1000 && d1.conf === w.now() && d1.going === 1, 'another hour after a confirmation');
+  w.tick(61e3);
+  q.say({ t: 'drop', x: 'Tasting tonight', k: 'food', at: [35.68, -105.94], dur: 'today', until: w.now() + 30 * 24 * H, venue: 'Kill yourself' });
+  const d2 = w.hub.items.get(q.last('ok').id);
+  assert.ok(d2.exp <= w.now() + 24 * H && d2.venue === '', 'today is at most a day; a venue name with abuse in it is dropped');
+  w.tick(61e3);
+  q.say({ t: 'drop', x: 'Late set', k: 'music', at: [35.68, -105.94], dur: 'today', until: w.now() + 60e3 });
+  assert.ok(w.hub.items.get(q.last('ok').id).exp >= w.now() + H - 1, 'and at least an hour');
   // three reports remove it and the author gets a timeout
   for (const ip of ['r1', 'r2', 'r3']) w.join({ ip, dev: 'rep-' + ip }).say({ t: 'ireport', id: ok.id });
   assert.equal(w.hub.items.has(ok.id), false);

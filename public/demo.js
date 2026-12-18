@@ -21,6 +21,7 @@ const POSTS = [
   ['music', 'Live music tonight at the corner bar, the band goes on at 9'], ['music', 'Jazz trio playing the late set downtown, no cover'],
   ['festival', 'Street festival all weekend, three stages and food trucks'], ['performance', 'Opening night at the theatre, a few seats left'],
   ['film', 'Film screening in the park at dusk, bring a blanket'],
+  ['food', 'Wine tasting at the bistro tonight, 5 to 7'], ['food', 'Pop-up taco kitchen in the alley until 9'],
 ];
 // Sample artwork for previews and tests. Made-up titles and names; the live site shows the gallery's real pieces.
 const ART = [['Sample: Mesa at Dusk', 'A. Sample', '$1,800', '12 x 12, oil on canvas'], ['Sample: Blue Door, Adobe Wall', 'B. Example', '$2,400', '16 x 20, oil on panel'],
@@ -30,7 +31,10 @@ const ART = [['Sample: Mesa at Dusk', 'A. Sample', '$1,800', '12 x 12, oil on ca
 const swatch = (i) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80"><rect width="80" height="80" fill="hsl(${(i * 47) % 360} 45% 38%)"/><circle cx="${20 + (i * 13) % 40}" cy="30" r="14" fill="hsl(${(i * 47 + 40) % 360} 70% 70%)"/><rect y="52" width="80" height="28" fill="hsl(${(i * 47 + 200) % 360} 35% 24%)"/></svg>`);
 export const DEMO_HOME = { lat: 35.68354, lng: -105.93388 };
 
+// sample people who already said "I'm here" (the hub counts them, so a new confirmation adds one)
+const goers = (n) => ({ going: n, goers: Array.from({ length: n }, (_, i) => 'sample-' + i) });
 export function demoFeed() {
+  seed = 7; // the same sample world every time, so the page and the in-page hub agree on every id
   const now = Date.now(), items = [];
   const add = (o) => items.push({ ts: now, text: '', url: '', who: '', end: null, ...o });
   let n = 0;
@@ -60,7 +64,7 @@ export function demoFeed() {
     ['lagos', 'fair', 'Art fair preview night, doors at 6'], ['berlin', 'exhibition', 'Group show in the old warehouse, follow the lights'], ['new-york', 'ask', 'Anyone know a gallery open late near Union Sq?']];
   for (const [id, kind, title, at] of drops) {
     const p = byId.get(id);
-    add({ id: 'drop:demo' + n++, src: 'drop', kind, title, lat: at ? at[0] : p.lat + 0.01, lng: at ? at[1] : p.lng - 0.01, place: p.n, cc: p.cc, who: 'Sample Otter 42', start: now + Math.floor(rnd() * 5) * H, exp: now + 24 * H, going: Math.floor(rnd() * 30) });
+    add({ id: 'drop:demo' + n++, src: 'drop', kind, title, lat: at ? at[0] : p.lat + 0.01, lng: at ? at[1] : p.lng - 0.01, place: p.n, cc: p.cc, who: 'Sample Otter 42', start: now + Math.floor(rnd() * 5) * H, exp: now + 24 * H, ...goers(Math.floor(rnd() * 30)) });
   }
   const spaces = [['santa-fe', 'studio', 'Canyon Road Studio', '$25/hr', 'Sunny painting studio with easels and a sink'], ['los-angeles', 'studio', 'Echo Park Print Room', '$30/hr', 'Etching press and two tables'],
     ['berlin', 'gallery', 'Kreuzberg Basement', 'Ask', 'Small show space for 80'], ['mexico-city', 'gallery', 'Roma Norte White Room', '$60/day', 'Clean gallery wall space']];
