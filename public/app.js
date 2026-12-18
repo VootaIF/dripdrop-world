@@ -301,8 +301,8 @@ function addLayers() {
       'circle-opacity': ['interpolate', ['linear'], ['zoom'], 1, 0.32, 8, 0.2, 11.5, 0], 'circle-blur': 0.85 } });
   // The heat map (like Snapchat's): every thing on the map adds its weight; nearby activity melts into one bigger, hotter glow.
   add({ id: 'dd-heatmap', type: 'heatmap', source: 'dd-items',
-    paint: { 'heatmap-weight': ['get', 'w'], 'heatmap-intensity': ['interpolate', ['linear'], ['zoom'], 1, 0.7, 9, 1.1, 15, 1.6],
-      'heatmap-radius': ['interpolate', ['linear'], ['zoom'], 1, 14, 6, 26, 11, 38, 15, 56, 18, 80],
+    paint: { 'heatmap-weight': ['get', 'w'], 'heatmap-intensity': ['interpolate', ['linear'], ['zoom'], 1, 1.8, 6, 1.5, 11, 1.3, 15, 1.6],
+      'heatmap-radius': ['interpolate', ['linear'], ['zoom'], 1, 24, 4, 34, 8, 42, 12, 48, 15, 60, 18, 84],
       'heatmap-color': ['interpolate', ['linear'], ['heatmap-density'], 0, 'rgba(0,0,0,0)', 0.12, 'rgba(70,120,255,0.32)', 0.3, 'rgba(95,227,255,0.55)',
         0.5, 'rgba(125,255,207,0.68)', 0.68, 'rgba(255,214,102,0.8)', 0.84, 'rgba(255,128,80,0.88)', 1, 'rgba(255,70,120,0.95)'],
       'heatmap-opacity': 0.85 } });
@@ -319,7 +319,7 @@ function addLayers() {
 function dotOf(it) {
   const r = it.src === 'drop' ? 6 + Math.min(3, Math.log2(1 + (it.going || 0))) : it.src === 'space' ? 5 : it.src === 'bluesky' || it.src === 'mastodon' ? 3.6 : 4.5;
   const f = freshness(it);
-  return pt(it.lat, it.lng, { id: it.id, c: kindOf(it).color, r, big: r >= 5, sel: !!(S.item && S.item.id === it.id), live: isLive(it), f: +(0.35 + 0.65 * f).toFixed(2), w: +clamp(heatW(it) / 5, 0.04, 1).toFixed(3) });
+  return pt(it.lat, it.lng, { id: it.id, c: kindOf(it).color, r, big: r >= 5, sel: !!(S.item && S.item.id === it.id), live: isLive(it), f: +(0.35 + 0.65 * f).toFixed(2), w: +clamp(heatW(it) / 3, 0.08, 1).toFixed(3) });
 }
 function heat01(w) { return clamp(Math.log2(1 + w) / 6, 0, 1); }
 
