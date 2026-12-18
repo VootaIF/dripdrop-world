@@ -88,6 +88,6 @@ keep explanations plain, make the change, test it, ship it.
 - Money comes later (Jeffrey, Dec 14 and 18 2026): promoted pins, verified business profiles, sponsored districts,
   featured placements, analytics, ticket referrals. Build none of it until people use the app regularly and he asks;
   paid promotion is always labeled and never adds to organic heat.
-- Outside posts (Bluesky, Mastodon) are kept only when they are about art or music (`CREATIVE` in `src/sources.js`).
+- Outside posts (Bluesky, Mastodon) are kept only when they are about art, music, or a food and drink event (`ART`, `MUSIC`, `FOOD`, `CREATIVE` in `src/sources.js`).
 - Third-party posts: excerpts only, link to the original, expire in 3 hours, respect opt-outs
   (Bluesky `!no-unauthenticated`, Mastodon `noindex`/`discoverable: false`).

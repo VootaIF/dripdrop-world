@@ -88,12 +88,14 @@ export const artKind = (t) => (/(gallery|art|exhibition|exhibit|grand|show) open
 // Music is art too (Jeffrey, Dec 16 2026): the map is for all creative events. A public post gets on it when it is about
 // art, live music, a festival, the stage or film.
 export const MUSIC = /\b(live music|concert|gig tonight|playing (tonight|live)|live (band|set|show|jazz)|dj set|open mic|jazz (night|club|festival)|music festival|festival line-?up|album release (show|party)|record release show|listening party|symphony|orchestra|philharmonic|opera|recital|chamber music|choir concert|sound ?check|on tour|tour (dates|stop|kicks off)|headlin(ing|er)|residency|songwriters? (night|round)|karaoke night|rave|theat(er|re) (premiere|opening|production|festival)|opening night|ballet|dance performance|contemporary dance|stand-?up (show|night)|comedy (show|night)|improv show|poetry (reading|slam)|spoken word|film (screening|festival|premiere)|screening tonight|short film|art(s)? festival|street festival|fringe festival|carnival|block party)\b/i;
-export const CREATIVE = { test: (t) => ART.test(t) || MUSIC.test(t) };
+// Food & Drink events only (Dec 18 2026), not people's lunches: tastings, pop-ups, happy hours, food trucks, night markets.
+export const FOOD = /\b(wine tasting|beer tasting|whiskey tasting|mezcal tasting|tasting menu|tasting room|happy hour|pop-?up (dinner|kitchen|restaurant|bar|brunch|bakery)|supper club|chef'?s table|food truck|food festival|food hall|night market|farmers'? market|wine dinner|beer garden|brewery (opening|release)|cocktail (night|class|pop-?up))\b/i;
+export const CREATIVE = { test: (t) => ART.test(t) || MUSIC.test(t) || FOOD.test(t) };
 export const stageKind = (t) => (/film (screening|festival|premiere)|screening|short film|cinema/i.test(t) ? 'film'
   : /theat(er|re)|ballet|dance|opening night|stand-?up|comedy|improv|poetry|spoken word/i.test(t) ? 'performance'
     : /festival|carnival|block party|fringe/i.test(t) ? 'festival' : 'music');
 /** Which section a public post belongs in: the art sections when it is about art, otherwise music, festival, performance or film. */
-export const creativeKind = (t) => (ART.test(t) ? artKind(t) : stageKind(t));
+export const creativeKind = (t) => (ART.test(t) ? artKind(t) : MUSIC.test(t) ? stageKind(t) : 'food');
 
 /* ------------------------------------------------- researched events */
 // Real events looked up on organizers' own pages (see src/curated.js): the facts (name, dates, venue), a line in our own
